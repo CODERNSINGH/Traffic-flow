@@ -1,158 +1,149 @@
-# Traffic Flow Forecasting — Phase 1
+# Traffic speed forecasting on Los Angeles freeways
 
-A project that predicts **traffic speed** on Los Angeles highways **5, 15, 30 and 60 minutes into the future**, using past speed readings from road sensors.
+Forecasting speed **5, 15, 30 and 60 minutes ahead** at all 207 loop detectors of the METR-LA network, using only the last hour of readings.
 
-> This is an academic study (Phase 1), not a live traffic-control system.
-> Full numbers: [reports/person_e_report.md](reports/person_e_report.md)
-> Demo link: https://traffic-flow-two.vercel.app/
-> Timeline: built October–November 2026 as a university team project. My part: the baselines and XGBoost + HA (Phase 1), and DCRNN with the no-graph GRU control (Phase 2). Published here December 2026.
+- **Phase 1** uses classical machine learning on each sensor on its own: persistence, historical average, Random Forest and XGBoost.
+- **Phase 2** uses graph deep learning that reads the whole road network: GRU, GAT and DCRNN, plus matched graph controls.
+- **Signal test:** the forecasts then drive a simulated traffic signal, to see whether better forecasts change anything downstream.
+
+![Python 3.12](https://img.shields.io/badge/python-3.12-3776ab) ![PyTorch](https://img.shields.io/badge/PyTorch-MPS%20%7C%20CUDA-ee4c2c) ![XGBoost](https://img.shields.io/badge/XGBoost-hist-1d2bd8) ![Unit tests](https://img.shields.io/badge/unit%20tests-189-137a3e)
+
+<p align="center">
+  <img src="docs/images/map-traffic.png" alt="Interactive map: evening-rush congestion heatmap over the 207 METR-LA sensors" width="100%">
+</p>
+<p align="center"><sub>The interactive demo (<a href="demo/">demo/</a>): average conditions at 17:15 across the network. Red shading marks sensors running well below their free-flow speed.</sub></p>
+
+## Results at a glance
+
+| | Persistence | Best Phase 1<br>XGBoost + HA | Best Phase 2<br>DCRNN |
+|---|---:|---:|---:|
+| MAE at 15 min (mph) | 3.50 | 2.84 | **2.80** |
+| MAE at 60 min (mph) | 5.38 | **3.69** | 3.73 ± 0.04 |
+| MAE at 60 min, rush hours | 8.14 | 5.56 | **5.51** |
+| Jam onsets caught 60 min ahead | 0% | 34% | **41%** |
+
+- **The historical-average prior is the biggest Phase 1 win.** XGBoost + HA cuts 60-minute error by **31%** against persistence.
+- **DCRNN has the lowest error at 5, 15 and 30 minutes.** It is significantly better than XGBoost + HA at 15 and 30.
+- **At 60 minutes the two are statistically tied on error**, but DCRNN catches more jam onsets: 41% against 34%.
+- **The road graph is what helps.** Removing the real graph from DCRNN costs **0.65 mph** at 60 minutes, 95% CI [0.51, 0.79].
+
+<p align="center">
+  <img src="figures/phase2/fig_horizon_mae.png" alt="Test MAE by horizon for Phase 1 and Phase 2 models" width="70%">
+</p>
 
 ---
 
-## 1. Problem statement
+## Contents
 
-Traffic jams waste time and fuel. If we can **predict how fast traffic will move in the next few minutes to an hour**, drivers can pick better routes and traffic managers can act earlier.
-
-**Our question:** given the last 1 hour of speed readings from a road sensor, how well can machine learning predict that sensor's speed 5, 15, 30 and 60 minutes later? And which model does it best?
-
-**What we did not do in Phase 1:** we did not use graph models (models that also look at nearby sensors on the road network, e.g. GAT, DCRNN). Each forecast uses **only that sensor's own history**. Graph models are planned for Phase 2.
+1. [Data](#1-data)
+2. [Pipeline](#2-pipeline)
+3. [Phase 1: classical machine learning](#3-phase-1-classical-machine-learning)
+4. [Phase 2: graph deep learning](#4-phase-2-graph-deep-learning)
+5. [Signal-control simulation](#5-signal-control-simulation)
+6. [Interactive demo](#6-interactive-demo)
+7. [How to run](#7-how-to-run)
+8. [Repository layout](#8-repository-layout)
+9. [Limits](#9-limits)
+10. [About this project](#10-about-this-project)
 
 ---
 
-## 2. The dataset — METR-LA
+## 1. Data
+
+**METR-LA** is loop-detector speed data from Los Angeles County freeways (Caltrans PeMS), as published with DCRNN (Li et al., ICLR 2018).
 
 | Item | Value |
 |---|---|
-| What | Speed readings from **207 road sensors** (loop detectors, which are devices built into the road that measure passing cars) on Los Angeles highways |
-| How often | One reading every **5 minutes** |
-| Period | 1 March 2012 → 27 June 2012 (**34,272 time points**) |
-| Special issue | **8.1% of readings are exactly 0**. We treat a 0 as "sensor gave no reading", not as "traffic stopped" |
+| Sensors | 207 loop detectors |
+| Interval | 5 minutes |
+| Period | 1 Mar 2012 to 27 Jun 2012, 34,272 time steps |
+| Readings | 7.09 M sensor readings |
+| Outages | **8.1%** of readings are exactly 0. They are treated as missing, never as stopped traffic |
+
+The network slows from about 63 mph at night to under 50 mph in the evening peak. Every sensor has some outages: the share of missing readings per sensor ranges from 6% to 20%.
+
+<table>
+<tr>
+<td width="50%"><img src="figures/average_speed_by_hour.png" alt="Average speed by hour"></td>
+<td width="50%"><img src="figures/missingness_over_time.png" alt="Missing readings over time"></td>
+</tr>
+<tr>
+<td align="center"><sub>Mean speed by hour of day</sub></td>
+<td align="center"><sub>Missing readings over time</sub></td>
+</tr>
+</table>
+
+**Data checks.**
+- The raw file is SHA-256 checksummed.
+- No duplicate or missing timestamps, and no negative or NaN values.
+- 575,302 zero readings are masked, following the DCRNN benchmark convention.
+- Flatlines, low-variance sensors and sudden jumps are flagged.
+- Notebooks: [01_data_understanding](notebooks/01_data_understanding.ipynb), [02_data_quality](notebooks/02_data_quality.ipynb).
 
 ---
 
-## 3. How it works, step by step
+## 2. Pipeline
 
-The work flowed like a relay: each person handed their output to the next.
-
+```mermaid
+flowchart LR
+    A[Raw METR-LA<br/>207 sensors × 34,272 steps] --> B[Quality audit<br/>zeros = outages]
+    B --> C[Chronological split<br/>70 / 10 / 20]
+    C --> D[Phase 1 features<br/>32 causal + HA prior]
+    C --> E[Phase 2 tensors<br/>12-step windows, road graph]
+    D --> F[Persistence · HA<br/>Random Forest · XGBoost]
+    E --> G[GRU · GAT · DCRNN<br/>+ identity / shuffled controls]
+    F --> H[Shared evaluator<br/>same masked targets]
+    G --> H
+    H --> I[Block bootstrap<br/>hypotheses H0–H5]
+    H --> J[Signal-control<br/>simulation]
 ```
-Step A    ──►  Step B    ──►  Step C    ─┐
-(clean &      (build         (baselines  ├──►  Step E
- explore      features &      + XGBoost) │     (fair comparison,
- data)        split data)    Step D    ──┘      maps, final report)
-                             (Random Forest)
-```
 
-### Step A — Get the data and check it can be trusted
+**Split.**
 
-**Goal:** make sure the raw data is correct before anyone builds a model on it.
+| Part | Share | Dates | Used for |
+|---|---|---|---|
+| Train | 70% | 1 Mar to 23 May 2012 | fitting |
+| Validation | 10% | 23 May to 4 Jun 2012 | early stopping and model selection |
+| Test | 20% | 4 Jun to 27 Jun 2012 | scored once at the end |
 
-1. **Got the raw file** (`metr-la.h5`, an HDF5 file, which is a format for storing big tables) and saved a **checksum** (SHA-256, a unique "fingerprint" of the file, so we can prove it was never changed).
-2. **Checked the structure:** 207 sensors, 34,272 timestamps, no duplicate or missing times, all readings 5 minutes apart, no negative or NaN (empty) values.
-3. **Investigated zeros:** found 575,302 zero readings. We decided a zero means **missing data**, the same rule used by the official DCRNN benchmark (a well-known traffic forecasting paper).
-4. **Looked for strange sensors:** flatlines (a sensor stuck on the same value), low variance (a sensor that barely changes) and big jumps (sudden unrealistic speed changes).
-5. **Made 10 EDA charts** (Exploratory Data Analysis, meaning graphs that show what the data looks like), for example average speed by hour, weekday vs weekend, and missing data over time.
-
-📓 Notebooks: [01_data_understanding.ipynb](notebooks/01_data_understanding.ipynb), [02_data_quality.ipynb](notebooks/02_data_quality.ipynb)
-📄 Handoff: [reports/person_b_handoff.md](reports/person_b_handoff.md)
+**Leakage rules.**
+- A sample is kept only if all four of its targets (+5, +15, +30, +60 min) fall inside the same split.
+- Missing targets are never filled in.
+- Features look backward only.
 
 ---
 
-### Step B — Turn raw speeds into model inputs (features)
+## 3. Phase 1: classical machine learning
 
-**Goal:** build a clean, ready-to-train table without cheating (no future information).
+Each sensor is forecast from its own past only.
 
-1. **Split the data by time** (chronological split, meaning older data trains and newer data tests, like real life):
+| Model | Idea |
+|---|---|
+| Persistence | Future speed = speed now. Hard to beat at 5 min. |
+| Historical average (HA) | The sensor's usual speed for this weekday and time slot. |
+| Random Forest 32 | 100 trees on 32 causal features. |
+| XGBoost 32 | Gradient boosting on the same 32 features, MAE objective, early stopping. |
+| **XGBoost + HA 36** | XGBoost plus 4 historical-average features, such as how far the current speed is from normal for this time. |
 
-   | Part | Share | Used for |
-   |---|---|---|
-   | Train | 70% | Teaching the model |
-   | Validation | 10% | Tuning the model's settings |
-   | Test | 20% | Final exam, used once at the end |
+**Features (32).**
 
-2. **Prevented data leakage** (accidentally letting the model see the answer). A sample is kept only if all its future targets fall inside the same split.
-3. **Built 32 features** (input columns the model learns from). All of them use only the sensor's own past:
+| Group | Count | What it holds |
+|---|---:|---|
+| Lags | 12 | Speed now, 5 min ago, … 55 min ago |
+| Rolling | 8 | Mean, std, min and max over the last 15, 30 or 60 min |
+| Trend | 3 | Change over the last 5, 15 and 30 min |
+| Time | 7 | Hour and weekday (sin/cos), weekend, morning and evening peak flags |
+| Missingness | 2 | Current reading missing, missing count in the last hour |
 
-   | Group | Count | What it means |
-   |---|---|---|
-   | Lags | 12 | Speed now, 5 min ago, 10 min ago … 55 min ago |
-   | Rolling | 8 | Average / spread / min / max of speed over the last 15, 30 or 60 min |
-   | Trend | 3 | How much speed changed in the last 5, 15 or 30 min |
-   | Time | 7 | Hour of day, day of week, weekend flag, morning/evening rush-hour flags |
-   | Missingness | 2 | Is the current reading missing? How many readings were missing in the last hour? |
-
-4. **Built 4 targets** (the answers to predict): speed at +5, +15, +30 and +60 minutes. Missing targets were **never filled in**. They are just flagged and skipped.
-5. Saved everything as **parquet files** (a fast, compressed table format): ~5.0M train rows, 0.7M validation rows and 1.4M test rows.
-
-💻 Code: [src/data/dataset_builder.py](src/data/dataset_builder.py), [src/data/features.py](src/data/features.py)
-📄 Handoff: [reports/person_c_d_handoff.md](reports/person_c_d_handoff.md)
-
----
-
-### Step C — Simple baselines and XGBoost
-
-**Goal:** set a bar to beat, then beat it with a strong model.
-
-1. **Baseline 1: Persistence** (assume speed in the future = speed right now). It is simple but hard to beat for short horizons.
-2. **Baseline 2: Historical Average (HA)** (the usual speed for that sensor at that weekday and time, taken from training data).
-3. **XGBoost-32** (Extreme Gradient Boosting, which builds many small decision trees where each new tree fixes the mistakes of the previous ones). It uses the 32 features from Step B. One model was trained per horizon.
-4. **XGBoost + HA (36 features)**: the same model plus 4 extra features built from the historical average, e.g. "how different is the speed right now from what is normal for this time?". This is our **best model**.
-
-💻 Code: [src/models/baselines.py](src/models/baselines.py), [src/models/xgboost_model.py](src/models/xgboost_model.py) · 📄 [reports/person_c_report.md](reports/person_c_report.md)
-
----
-
-### Step D — Random Forest and feature ablation
-
-**Goal:** try a second model type and find out which feature groups actually help.
-
-1. **Random Forest-32** (many independent decision trees whose answers are averaged). It uses the same 32 features as XGBoost, so the comparison is fair.
-2. **Ablation study** (removing feature groups to see how much each one matters). The model was trained 4 times with more and more features:
-
-   | Experiment | Features | Count |
-   |---|---|---|
-   | A | Lags only | 12 |
-   | B | + Time | 19 |
-   | C | + Rolling | 27 |
-   | D | + Trend + Missingness (all) | 32 |
-
-   **Finding:** adding **time** and **rolling** features helped the most, especially for 30–60 min forecasts.
-
-💻 Code: [src/models/random_forest.py](src/models/random_forest.py) · 📄 [reports/person_d_report.md](reports/person_d_report.md)
-
----
-
-### Step E — Fair comparison, maps and final report
-
-**Goal:** score every model the same way and explain where and when the models fail.
-
-1. **Re-scored all 5 models on the same test set**, the same 1.24 million valid targets, so the comparison is fair.
-2. **Rush hour vs normal time:** checked errors separately for the morning peak (7–10 am), the evening peak (4–7 pm) and off-peak times.
-3. **Error maps:** placed each sensor on a map of LA, colored by its error, to see *where* forecasts go wrong.
-4. **Congestion maps:** compared predicted vs actual congestion. "Congested" means speed below 60% of that sensor's normal fast speed.
-5. **Bootstrap test** (resampling the test days 2,000 times to check that one model really beats another and the win is not luck). This gives a 95% confidence interval (a range we are 95% sure the true improvement lies in).
-6. Wrote the final report and the notebook.
-
-📓 Notebook: [03_model_evaluation_and_congestion_maps.ipynb](notebooks/03_model_evaluation_and_congestion_maps.ipynb)
-📄 [reports/person_e_report.md](reports/person_e_report.md)
-
----
-
-## 4. Results
-
-**How to read the scores (lower is better for all three):**
-- **MAE** (Mean Absolute Error): on average, how far off the prediction is, in speed units (likely mph).
-- **RMSE** (Root Mean Squared Error): like MAE, but punishes big mistakes more.
-- **MAPE** (Mean Absolute Percentage Error): average error as a percentage.
-
-### MAE on the test set
+**Test MAE (mph):**
 
 | Model | 5 min | 15 min | 30 min | 60 min |
 |---|---:|---:|---:|---:|
 | Persistence | 2.81 | 3.50 | 4.21 | 5.38 |
-| Historical Average | 4.19 | 4.19 | 4.19 | 4.19 |
-| Random Forest-32 | 2.45 | 3.17 | 3.87 | 4.85 |
-| XGBoost-32 | 2.36 | 2.97 | 3.56 | 4.39 |
-| **XGBoost + HA-36** | **2.31** | **2.84** | **3.28** | **3.69** |
+| Historical average | 4.19 | 4.19 | 4.19 | 4.19 |
+| Random Forest 32 | 2.45 | 3.17 | 3.87 | 4.85 |
+| XGBoost 32 | 2.36 | 2.97 | 3.56 | 4.39 |
+| **XGBoost + HA 36** | **2.31** | **2.84** | **3.28** | **3.69** |
 
 <details>
 <summary>Full table with RMSE and MAPE</summary>
@@ -182,113 +173,48 @@ Step A    ──►  Step B    ──►  Step C    ─┐
 
 </details>
 
-### Key findings
+<table>
+<tr>
+<td width="55%"><img src="figures/person_e_feature_importance_comparison.png" alt="Feature importance, Random Forest vs XGBoost"></td>
+<td width="45%"><img src="figures/person_e_rf_ablation_progression.png" alt="Random Forest feature ablation"></td>
+</tr>
+<tr>
+<td align="center"><sub>What the tree models rely on, 5 and 60 min</sub></td>
+<td align="center"><sub>Random Forest ablation: adding time-of-day features gives the biggest jump (5.38 → 4.90 at 60 min)</sub></td>
+</tr>
+</table>
 
-1. **XGBoost + HA is the best model at every horizon.** At 60 min it cuts error by **31%** compared with Persistence (5.38 → 3.69).
-2. **The further ahead we predict, the harder it gets.** Error rises steadily from 5 min to 60 min for every model.
-3. **XGBoost beats Random Forest** when both use the same 32 features.
-4. **Rush hour is hardest.** At 15 min, evening-peak error is **75% higher** than off-peak error.
-5. **These wins are real, not luck.** All bootstrap confidence intervals stay above zero.
-6. **Why Phase 2 needs graphs:** errors grow at long horizons because each sensor cannot "see" traffic coming from neighboring sensors. That is the gap graph models (GAT/DCRNN) aim to fill.
+**Findings.**
+1. XGBoost + HA is the best Phase 1 model at every horizon.
+2. Error rises steadily with the horizon for every model.
+3. XGBoost beats Random Forest on the same 32 features.
+4. Rush hour is hardest: at 15 minutes, evening-peak error is 75% higher than off-peak.
+5. All Phase 1 wins hold in the paired bootstrap; every confidence interval excludes zero.
+6. Every Phase 1 model is blind to upstream traffic, so errors grow at long horizons. That gap motivates Phase 2.
 
-### Honest limits
-- The speed units and timezone of the data are not officially confirmed.
-- Missing (zero) readings are skipped, never guessed.
-- Map regions are simple latitude/longitude groups, not verified named highways.
-- There is one test period (June 2012), so the results may differ in other cities or seasons.
-
----
-
-## 5. Project structure
-
-```
-data/raw/           original METR-LA file (never modified)
-data/processed/     Step B train/val/test parquet files (rebuild, not in git)
-data/metadata/      sensor list, split rules, metric CSVs
-notebooks/          01, 02 (Step A) and 03 (Step E)
-src/data/           loading, quality checks, EDA, features, splitting
-src/models/         baselines, XGBoost, Random Forest, metrics
-scripts/            one runner script per person + verification
-models/             saved trained models
-figures/            all charts and maps
-reports/            per-stage reports and handoffs
-tests/              unit tests
-```
+Details: [reports/person_c_report.md](reports/person_c_report.md) (baselines and XGBoost), [reports/person_d_report.md](reports/person_d_report.md) (Random Forest), [reports/person_e_report.md](reports/person_e_report.md) (evaluation and maps), [notebook 03](notebooks/03_model_evaluation_and_congestion_maps.ipynb).
 
 ---
 
-## 6. How to run it
+## 4. Phase 2: graph deep learning
 
-Use **Python 3.12**. For the exact package versions:
+A slowdown at one detector usually reaches the next one along the freeway minutes later. Phase 2 models read one-hour windows from **all 207 sensors at once** and pass information along the 1,515 directed links of the DCRNN road-distance graph.
 
-```bash
-pip install -r requirements-phase1-executed.txt
-```
+| Model | What it is | Params |
+|---|---|---:|
+| GRU Local | GRU encoder per sensor, no graph. Separates "deep learning" from "graph". | 18,436 |
+| GAT | Multi-head masked graph attention over road neighbours, then a temporal encoder | 22,788 |
+| **DCRNN** | GRU cells whose matrix multiplies are K=2 forward and reverse random-walk diffusions on the graph, in a seq2seq encoder–decoder | 131,009 |
+| GAT identity / DCRNN identity | Same architecture, graph replaced by self-loops only (control) | same |
+| GAT shuffled | Same number of links per node, wrong destinations (control) | 22,788 |
 
-Then run each step in order:
+Training: Apple M3 (MPS), 11.2 h in total, seeds 42/43/44. Picked configs are in [configs/phase2/final/](configs/phase2/final/) and checkpoints in [models/phase2/](models/phase2/).
 
-```bash
-python -m src.data.dataset_builder                          # Step B: build features + splits
-NUMBA_NUM_THREADS=4 python scripts/run_person_c.py --predict-only   # Step C: score saved XGBoost models
-python scripts/run_person_d.py --save-models                # Step D: train Random Forests
-python scripts/predict_person_d.py                          # Step D: predictions
-python scripts/run_person_e.py                              # Step E: evaluation, maps, report
-python -m unittest discover -s tests -v                     # run tests
-python scripts/build_notebook_03.py                         # rebuild notebook 03
-python scripts/verify_phase1.py                             # check everything matches
-python scripts/build_phase1_paper.py                        # build the IEEE paper
-```
-
-Or run everything at once with `python scripts/complete_phase1.py`.
-
-**Notes**
-- `run_person_d.py --resume --save-models` continues a Random Forest run that was interrupted.
-- The processed data, predictions and large model files are not stored in git. Regenerate them with the commands above.
-- On machines with restricted folders, set `MPLCONFIGDIR` and `XDG_CACHE_HOME` to writable folders.
-
-Full completion audit: [reports/phase1_completion_verification.md](reports/phase1_completion_verification.md)
-
----
-
-# Phase 2 — Graph deep learning and simulated signal control
-
-Phase 2 adds models that also look at **nearby sensors on the road network** (graph models), and a **software simulation** of a traffic signal that uses forecasts. Phase 1 files are frozen and are not changed by Phase 2 work (`python scripts/phase2_check_phase1_frozen.py` checks this).
-
-> Plan and rules for the whole phase: [reports/phase2_plan.md](reports/phase2_plan.md)
-> **Live Interactive Demo (3D Los Angeles Map & Model Walkthroughs):** [https://traffic-flow-two.vercel.app/](https://traffic-flow-two.vercel.app/) · source in [demo/](demo/)
-
-## P2.1 What Phase 2 contains
-
-| Part | What it does | Code |
-|---|---|---|
-| Core pipeline | Loads the same data and splits as Phase 1, trains any model, resumes after a crash, writes predictions | [src/phase2/](src/phase2/), `python -m src.phase2.cli` |
-| GAT | **Graph Attention Network**: each sensor learns how much to "listen" to each neighbouring sensor | [src/phase2/models/gat.py](src/phase2/models/gat.py) · [fact sheet](reports/phase2/fact_sheet_gat.md) |
-| DCRNN + controls | **Diffusion Convolutional RNN**, plus control models that check whether the road graph really helps (GRU with no graph, GAT with only self-links, GAT with a shuffled graph) | [src/phase2/models/](src/phase2/models/) · [fact sheet](reports/phase2/fact_sheet_dcrnn_controls.md) |
-| Evaluation | Scores every model on the same test targets as Phase 1, with bootstrap confidence intervals | [src/phase2/evaluation/](src/phase2/evaluation/), [scripts/phase2_eval_all.py](scripts/phase2_eval_all.py) · [fact sheet](reports/phase2/fact_sheet_evaluation.md) |
-| Signal simulation | Simulated traffic signal fed by synthetic and real forecasts | [src/phase2/signal_sim/](src/phase2/signal_sim/), [scripts/phase2_run_signal_sim.py](scripts/phase2_run_signal_sim.py) |
-| Colab training | Notebook that trains on free Colab GPUs and saves to Google Drive after every epoch | [notebooks/phase2_colab_train.ipynb](notebooks/phase2_colab_train.ipynb) (generated by [scripts/phase2_build_colab_notebook.py](scripts/phase2_build_colab_notebook.py)) |
-| Interactive demo | Static 3D Los Angeles sensor map, live XGBoost/RF/bootstrap/GRU/GAT/DCRNN walkthroughs, hypotheses, case study & signal animation | [demo/](demo/) · [live site](https://traffic-flow-two.vercel.app/) |
-
-## P2.2 Status
-
-| Item | Status |
-|---|---|
-| Code for all models, training, evaluation, signal simulation | ✅ Done, unit tested |
-| Phase 2 tests | ✅ `python -m unittest discover -s tests -p "test_phase2_*.py"` → 107 tests, OK |
-| Phase 1 frozen check | ✅ OK; the Phase 2 scorer reproduces every Phase 1 metric and bootstrap interval exactly |
-| Training (GRU Local, GAT + 2 controls, DCRNN + control) | ✅ Done on an Apple M3 (MPS), 11.2 h in total. Picked configs in [configs/phase2/final/](configs/phase2/final/), checkpoints in [models/phase2/](models/phase2/), search tables in `data/metadata/phase2/search_*.csv` |
-| Evaluation (`scripts/phase2_eval_all.py`) | ✅ Done. All tables in [data/metadata/phase2/](data/metadata/phase2/), figures in [figures/phase2/](figures/phase2/) |
-| Signal simulation | ✅ Synthetic experiment plus an experiment driven by real test speeds and the models' real forecasts |
-| Notebook | ✅ [error-analysis notebook](notebooks/phase2_error_analysis.ipynb). Every number is read from `data/metadata/phase2/` |
-| Interactive web demo | ✅ Live on Vercel: [traffic-flow-two.vercel.app](https://traffic-flow-two.vercel.app/) · static files in [demo/](demo/), regenerated from repo metadata by [demo/build_demo.py](demo/build_demo.py) |
-
-## P2.3 Results (chronological test split, source speed units)
-
-Test MAE (Phase 2: mean ± sd over seeds 42/43/44; one seed for GAT shuffled and DCRNN identity):
+**Test MAE (mph).** Mean ± sd over seeds; GAT shuffled and DCRNN identity have one seed.
 
 | Model | 5 min | 15 min | 30 min | 60 min |
 |---|---:|---:|---:|---:|
-| Persistence (Phase 1) | 2.814 | 3.499 | 4.206 | 5.380 |
+| Persistence (baseline) | 2.814 | 3.499 | 4.206 | 5.380 |
 | XGBoost 32 (Phase 1) | 2.362 | 2.970 | 3.564 | 4.393 |
 | XGBoost + HA 36 (Phase 1 best) | 2.312 | 2.844 | 3.275 | **3.688** |
 | GRU Local (no graph) | 2.369 | 2.975 | 3.560 | 4.379 ± 0.006 |
@@ -296,79 +222,196 @@ Test MAE (Phase 2: mean ± sd over seeds 42/43/44; one seed for GAT shuffled and
 | GAT shuffled (control) | 2.365 | 2.963 | 3.536 | 4.324 |
 | DCRNN identity (control) | 2.375 | 2.977 | 3.564 | 4.385 |
 | GAT | 2.331 | 2.905 | 3.443 | 4.175 ± 0.007 |
-| DCRNN | **2.305** | **2.799** | **3.220** | 3.734 ± 0.036 |
+| **DCRNN** | **2.305** | **2.799** | **3.220** | 3.734 ± 0.036 |
 
-Paired day-block bootstrap at 60 min (positive = first model has lower MAE, 95% interval):
+<table>
+<tr>
+<td width="50%"><img src="figures/phase2/fig_graph_ablation.png" alt="Paired bootstrap of graph vs control models"></td>
+<td width="50%"><img src="figures/phase2/fig_peak_offpeak.png" alt="Peak vs off-peak error at 60 min"></td>
+</tr>
+<tr>
+<td align="center"><sub>Paired day-block bootstrap: positive means the first model has lower error</sub></td>
+<td align="center"><sub>60-min error in rush hours vs off-peak</sub></td>
+</tr>
+</table>
+
+**Paired day-block bootstrap at 60 minutes.** A positive number means the first model has lower MAE. Brackets give the 95% interval.
 
 | Comparison | MAE reduction |
 |---|---|
-| GAT vs GAT identity (does the road graph help GAT?) | +0.189 [+0.154, +0.221] |
-| GAT shuffled vs GAT identity (does a wrong graph help?) | +0.040 [+0.026, +0.054] |
-| GAT vs GAT shuffled (real vs wrong graph) | +0.149 [+0.124, +0.174] |
 | DCRNN vs DCRNN identity | +0.650 [+0.507, +0.785] |
 | GAT vs GRU Local | +0.205 [+0.168, +0.238] |
-| DCRNN vs XGBoost + HA | −0.046 [−0.100, +0.004] (DCRNN better at 15 and 30 min) |
+| GAT vs GAT identity | +0.189 [+0.154, +0.221] |
+| GAT vs GAT shuffled | +0.149 [+0.124, +0.174] |
+| GAT shuffled vs GAT identity | +0.040 [+0.026, +0.054] |
+| DCRNN vs XGBoost + HA | −0.046 [−0.100, +0.004] (tied; DCRNN better at 15 and 30 min) |
 | GAT vs XGBoost + HA | −0.487 [−0.580, −0.388] |
 
-Pre-registered hypotheses (verdicts computed by code from the intervals):
+**Pre-registered hypotheses.** Verdicts are computed by code from the intervals.
 
 | ID | Hypothesis | Verdict |
 |---|---|---|
+| H0 | GAT and DCRNN do not differ from XGBoost + HA | contradicted: GAT worse at all horizons; DCRNN better at 15 and 30 min, tied at 5 and 60 |
 | H1 | GAT beats GRU Local at 30 and 60 min | supported |
-| H2 | GAT beats GAT identity, **and** GAT shuffled is no better than GAT identity | contradicted (part a supported, part b contradicted: the shuffled graph also helped slightly) |
-| H3 | the graph gain is larger in peak than off-peak | supported |
-| H4 | the graph gain grows with horizon | supported |
-| H5 | the gain is larger at well-connected sensors and congestion onsets | descriptive (Spearman 0.28 with degree; gain at onsets 2.2 vs 0.1 elsewhere at 60 min) |
-| H0 | GAT and DCRNN do not differ from XGBoost + HA | contradicted (GAT worse at all horizons; DCRNN better at 15/30 min, no detectable difference at 5/60 min) |
+| H2 | GAT beats GAT identity, **and** GAT shuffled is no better than identity | contradicted: part a holds, but the shuffled graph also helped slightly |
+| H3 | The graph gain is larger in rush hours than off-peak | supported |
+| H4 | The graph gain grows with the horizon | supported |
+| H5 | The gain is larger at well-connected sensors and at jam onsets | descriptive: Spearman 0.28 with degree; gain at onsets 2.2 vs 0.1 mph elsewhere |
 
-What this supports: the road graph clearly lowers error for both graph models, and more so at peak times and longer horizons. Part of GAT's gain also appears with a wrong (shuffled) graph, so it is not all due to the true road links. XGBoost + HA uses historical-average features that the deep models do not get, so comparing against it does not isolate the graph.
+**Jam onsets.** An onset is a sensor that is free-flowing now and congested 60 minutes later, where congested means below 0.6 × its training 85th-percentile speed.
+- DCRNN catches **41.0%** of onsets, XGBoost + HA 34.1%, GAT 17.6%.
+- GRU Local catches 11.9%, and persistence catches none by construction.
 
-Caveats: the GAT finals stopped at the 60-epoch limit and every DCRNN run at its wall-clock cap (14 epochs), so both may be under-trained.
+**Case study: sensor 717468 on Monday 11 June 2012.**
 
-**Simulated signal control** (software only). With real test speeds and the models' real forecasts (3,780 runs), the forecast source changes mean delay by fractions of a second per vehicle. Relative to the XGBoost + HA forecast: DCRNN +0.01 s, GAT −0.19 s, and even a perfect forecast only +0.40 s. The large effect is adaptive versus fixed timing.
+<p align="center"><img src="figures/phase2/fig_case_study.png" alt="Sensor 717468 case study" width="100%"></p>
 
-## P2.4 How to run Phase 2
+**Where the errors are.** The maps below cover the evening peak at the 60-min horizon. Blue in the bottom-right panel means DCRNN beats XGBoost + HA at that sensor.
+
+<p align="center"><img src="figures/phase2/fig_map_evening_60min.png" alt="Evening peak error maps" width="85%"></p>
+
+Fact sheets: [GAT](reports/phase2/fact_sheet_gat.md), [DCRNN and controls](reports/phase2/fact_sheet_dcrnn_controls.md), [evaluation](reports/phase2/fact_sheet_evaluation.md). Error-analysis notebook: [phase2_error_analysis.ipynb](notebooks/phase2_error_analysis.ipynb).
+
+---
+
+## 5. Signal-control simulation
+
+Each model's real test forecasts drove a queue simulator of one signalised approach. The setup:
+- the 30 most congested sensors;
+- 18 test weekdays, 06:00 to 21:00;
+- 3,780 runs.
+
+| Policy | Mean delay per vehicle | Spillback |
+|---|---:|---:|
+| Fixed timing | 2,179.2 s | 72.8% of cycles |
+| Reactive (current speed) | 27.4 s | 0% |
+| Forecast: GRU Local | 27.0 s | 0% |
+| Forecast: GAT | 26.9 s | 0% |
+| Forecast: XGBoost + HA | 26.7 s | 0% |
+| Forecast: DCRNN | 26.7 s | 0% |
+| Perfect foresight (oracle) | 26.3 s | 0% |
+
+**Adapting the signal at all is the large effect.** Which forecast drives it changes delay by under 1 s per vehicle. This is a software simulation; arrivals are generated from speed by an assumed rule, so it is not a field result.
+
+<p align="center"><img src="figures/phase2/fig_signal_real_forecasts.png" alt="Signal simulation with real forecasts" width="70%"></p>
+
+---
+
+## 6. Interactive demo
+
+[demo/](demo/) is a static site with no build step: plain HTML, CSS and JavaScript, using MapLibre GL and Chart.js.
+
+- **Map views:** every sensor at its real location on a Los Angeles basemap, with four views:
+  - *Traffic*: an animated 24-hour congestion heatmap;
+  - *Error*: per-sensor test MAE for any of the 11 models and horizons;
+  - *Compare*: which of two models wins at each sensor;
+  - *Gaps*: where the sensor outages are.
+- **Extras:** optional 3D columns and road-graph overlay. Clicking a sensor shows its daily profile and each model's error.
+- **Rest of the page:** Phase 1 and Phase 2 results, hypotheses, the case study, a sortable leaderboard and the signal simulation.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/map-error-3d.png" alt="3D per-sensor error view with sensor detail panel"></td>
+<td width="50%"><img src="docs/images/map-compare.png" alt="DCRNN vs XGBoost + HA comparison with road graph"></td>
+</tr>
+<tr>
+<td align="center"><sub>Per-sensor DCRNN error as 3D columns, with the detail panel for sensor 717468</sub></td>
+<td align="center"><sub>DCRNN vs XGBoost + HA at 60 min; blue = DCRNN better. Road-graph links shown.</sub></td>
+</tr>
+</table>
 
 ```bash
-pip install -r requirements-phase2.txt                                  # Python 3.10+ (Colab) or 3.12
+cd demo && python -m http.server 8000     # open http://localhost:8000
+python demo/build_site.py                 # regenerate demo/assets/site-data.js from data/metadata
+```
 
-python -m src.phase2.cli smoke --runs configs/phase2/runs_gat.yaml      # quick check that everything connects
-python -m src.phase2.cli all   --runs configs/phase2/runs_gat.yaml      # search -> pick -> final (also runs_dcrnn / runs_gru_local)
+To deploy on Vercel, import the repository, set Root Directory to `demo`, choose Framework Preset "Other" and leave the build command empty.
 
-python scripts/phase2_eval_all.py                                       # score all models (needs predictions)
+---
+
+## 7. How to run
+
+**Phase 1** (Python 3.12):
+
+```bash
+pip install -r requirements-phase1-executed.txt
+
+python -m src.data.dataset_builder                                  # features + splits
+NUMBA_NUM_THREADS=4 python scripts/run_person_c.py --predict-only   # score saved XGBoost models
+python scripts/run_person_d.py --save-models                        # train Random Forests
+python scripts/predict_person_d.py                                  # Random Forest predictions
+python scripts/run_person_e.py                                      # evaluation, maps, report
+python scripts/verify_phase1.py                                     # check everything matches
+python -m unittest discover -s tests -v                             # tests
+```
+
+Or run all of Phase 1 with `python scripts/complete_phase1.py`. Processed data, predictions and large model files are not in git; the commands above regenerate them. `run_person_d.py --resume --save-models` continues an interrupted Random Forest run.
+
+**Phase 2:**
+
+```bash
+pip install -r requirements-phase2.txt
+
+python -m src.phase2.cli smoke --runs configs/phase2/runs_gat.yaml      # quick wiring check
+python -m src.phase2.cli all   --runs configs/phase2/runs_gat.yaml      # search -> pick -> final
+                                                                        # (also runs_dcrnn / runs_gru_local)
+python scripts/phase2_eval_all.py                                       # score all models
 python scripts/phase2_run_signal_sim.py                                 # signal simulation + figures
-python scripts/build_phase2_paper.py                                    # build the paper
-python scripts/build_phase2_slides.py                                   # build the slides
 python scripts/build_phase2_error_analysis_notebook.py --execute       # error-analysis notebook
 
 python -m unittest discover -s tests -p "test_phase2_*.py" -v           # Phase 2 tests
 python scripts/phase2_check_phase1_frozen.py                            # Phase 1 untouched?
 ```
 
-The submitted runs were trained locally with `--device mps` (see [reproduction.md](reports/phase2/reproduction.md) for timings). Training on Colab also works: open `notebooks/phase2_colab_train.ipynb`, set `RUN_FILE`, then **Run all** (run it again after a disconnect; it resumes). Clean-clone check: [reports/phase2/reproduction.md](reports/phase2/reproduction.md).
+Training runs locally with `--device mps` or `cuda`; timings are in [reproduction.md](reports/phase2/reproduction.md). [notebooks/phase2_colab_train.ipynb](notebooks/phase2_colab_train.ipynb) trains on Colab and resumes after a disconnect.
 
-## P2.5 Security notes
+**Security notes.**
+- Checkpoints load with `torch.load(weights_only=True)`.
+- `adj_mx.pkl` is read with a restricted unpickler that only rebuilds arrays.
+- The Colab notebook takes a GitHub token only from Colab secrets, via environment variables.
+- Tests: [tests/test_phase2_security.py](tests/test_phase2_security.py).
 
-- **GitHub token in Colab:** store it as a Colab secret named `GITHUB_TOKEN`. The notebook passes it to git through environment variables only, so it never appears in a URL, `.git/config`, or an error message. Never paste a token into a cell.
-- **Checkpoints** load with `torch.load(weights_only=True)`, so a tampered file in the shared Drive folder cannot run code. Checkpoints made before this change need `PHASE2_TRUST_CHECKPOINTS=1`, and only for files you created yourself.
-- **`adj_mx.pkl`** is read with a restricted loader that only rebuilds number arrays.
-- **`repo.zip`** (Colab zip option) is checked so no file can be written outside the work folder.
-- Tests for all of this: [tests/test_phase2_security.py](tests/test_phase2_security.py).
+---
 
-## P2.6 Repository housekeeping (owner)
+## 8. Repository layout
 
-- Protect `main` (require a pull request) and delete branches that are already merged.
+```
+configs/            feature, data-quality and Phase 2 run configs
+data/raw/           sensor ids, locations, provenance manifest (large raw files not in git)
+data/metadata/      every metric, per-sensor and per-region table the reports and demo read
+demo/               interactive website (static)
+docs/images/        README screenshots
+figures/            Phase 1 and Phase 2 charts and maps
+models/             saved XGBoost boosters and Phase 2 checkpoints
+notebooks/          data understanding, data quality, evaluation, Phase 2 error analysis, Colab training
+reports/            per-stage reports, Phase 2 fact sheets and plan
+scripts/            runners, evaluation, verification and builders
+src/data/           loading, quality checks, EDA, features, splitting
+src/models/         baselines, XGBoost, Random Forest, metrics, evaluation
+src/phase2/         data pipeline, graph, trainer, GAT, DCRNN, controls, evaluation, signal simulation
+tests/              189 unit tests across both phases
+```
 
-## P2.7 Honest limits
+---
 
-- Same as Phase 1: speed units (likely mph) and timezone are not confirmed; regions are coordinate boxes, not named highways.
-- Attention weights show what the model used, not proof of how traffic really spreads.
-- All signal-control results are simulated; nothing here was tested on a real signal.
-- One chronological split of one city and season; intervals are not adjusted for multiple comparisons.
-- GAT finals stopped at the 60-epoch limit and DCRNN at its wall-clock cap, so both may be under-trained.
+## 9. Limits
 
-## P2.8 Interactive Demo
+- The data is from 2012 and covers one city and one season, with a single chronological test period.
+- Speed units (likely mph) and the timezone are not officially documented.
+- Regions are coordinate clusters, not verified freeway IDs.
+- GAT finals stopped at the 60-epoch limit, and DCRNN at its wall-clock cap after 14 epochs while still improving. Both may be under-trained.
+- XGBoost + HA gets historical-average features the deep models do not, so comparing against it does not isolate the graph. The identity and shuffled controls do.
+- Attention weights show what GAT used, not proof of how traffic spreads.
+- The signal results are simulated. Bootstrap intervals are not adjusted for multiple comparisons.
 
-- **Live site:** [https://traffic-flow-two.vercel.app/](https://traffic-flow-two.vercel.app/) (hosted on Vercel with Root Directory `demo` and Framework Preset `Other`).
-- **Run locally:** `cd demo && python -m http.server 8000` then open `http://localhost:8000`.
-- **Refresh exported numbers:** `python demo/build_demo.py` (reads `data/raw/`, `data/metadata/`, and `configs/phase2/final/` into `demo/assets/data.js`).
+---
+
+## 10. About this project
+
+Built October to November 2026 as a university team project, and published here in December 2026.
+
+**My part:**
+- Phase 1: the persistence and historical-average baselines, and XGBoost + HA.
+- Phase 2: DCRNN and the no-graph GRU control.
+
+Dataset and road graph: METR-LA from [DCRNN](https://github.com/liyaguang/DCRNN) (Li, Yu, Shahabi, Liu, *Diffusion Convolutional Recurrent Neural Network: Data-Driven Traffic Forecasting*, ICLR 2018).
