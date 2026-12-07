@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>LA Traffic Forecasting · ML → Deep Learning on METR-LA</title>
-<meta name="description" content="Forecasting traffic speed on 207 Los Angeles freeway sensors 5–60 minutes ahead. Phase 1: classical ML (XGBoost, Random Forest). Phase 2: deep learning on the road graph (GRU, GAT, DCRNN). Interactive maps, heatmaps and results.">
-<meta property="og:title" content="LA Traffic Forecasting · ML → Deep Learning">
-<meta property="og:description" content="207 LA freeway sensors, 11 models, interactive congestion heatmaps and per-sensor error maps.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0e13'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23ff5a4e' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%233ad1c6'/%3E%3C/svg%3E">
+<title>LA Traffic Forecasting</title>
+<meta name="description" content="Forecasting traffic speed on 207 Los Angeles freeway sensors 5 to 60 minutes ahead. Phase 1: classical ML (XGBoost, Random Forest). Phase 2: graph deep learning (GRU, GAT, DCRNN). Interactive maps of congestion and model error.">
+<meta property="og:title" content="LA Traffic Forecasting: from XGBoost to graph neural networks">
+<meta property="og:description" content="207 LA freeway sensors, 11 models, interactive congestion and error maps.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314110f'/%3E%3Cpath d='M6 22 L13 14 L19 18 L26 9' stroke='%23ffffff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Spectral:wght@500;600&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -18,65 +18,62 @@
 
 <nav class="nav">
   <div class="wrap nav-in">
-    <a class="brand" href="#top"><span class="brand-mark"></span>LA Traffic Forecasting</a>
+    <a class="brand" href="#top">LA Traffic Forecasting</a>
     <div class="nav-links" id="navLinks">
-      <a href="#map-sec">Live map</a>
+      <a href="#map-sec">Map</a>
       <a href="#data">Data</a>
-      <a href="#phase1">Phase 1 · ML</a>
-      <a href="#phase2">Phase 2 · DL</a>
+      <a href="#phase1">Phase 1: ML</a>
+      <a href="#phase2">Phase 2: Deep learning</a>
       <a href="#results">Results</a>
-      <a href="#impact">Impact</a>
+      <a href="#impact">Signal control</a>
     </div>
-    <a class="nav-cta" href="https://github.com/CODERNSINGH/Traffic-flow" target="_blank" rel="noopener">GitHub ↗</a>
+    <a class="nav-cta" href="https://github.com/CODERNSINGH/Traffic-flow" target="_blank" rel="noopener">View code</a>
   </div>
 </nav>
 
-<!-- ================= HERO ================= -->
 <header class="wrap hero" id="top">
-  <span class="eyebrow"><span class="dot"></span>METR-LA · Los Angeles County · 207 freeway sensors</span>
-  <h1>Seeing a traffic jam <span class="grad">before it happens.</span></h1>
-  <p class="lede">We forecast freeway speed <b>5, 15, 30 and 60 minutes ahead</b> for every loop detector in the METR-LA network, using only the last hour of readings. <b>Phase 1</b> treats each sensor on its own with classical ML. <b>Phase 2</b> lets sensors talk to their road neighbours with graph deep learning. Then we test whether better forecasts actually help a traffic signal.</p>
-  <div class="hero-tags">
-    <span class="tag p1">Phase 1 · XGBoost · Random Forest</span>
-    <span class="tag p2">Phase 2 · GRU · GAT · DCRNN</span>
-    <span class="tag">PyTorch</span><span class="tag">Spatio-temporal graphs</span><span class="tag">Block bootstrap</span><span class="tag">Signal simulation</span>
+  <div class="hero-grid">
+    <div>
+      <div class="kicker">METR-LA traffic forecasting · 207 freeway sensors in Los Angeles County</div>
+      <h1>A road-graph model sees 41% of LA freeway jams coming an hour ahead</h1>
+    </div>
+    <p class="lede">We forecast speed 5, 15, 30 and 60 minutes ahead at every sensor, using only the last hour of readings. Phase 1 uses classical machine learning on each sensor alone. Phase 2 uses graph neural networks that read the whole road network. Both are scored on the same three held-out weeks.</p>
   </div>
   <div class="kpis" id="kpis"></div>
 </header>
 
-<!-- ================= MAP ================= -->
 <section class="wrap" id="map-sec">
   <div class="map-shell">
     <div id="map" aria-label="Map of Los Angeles with traffic sensors"></div>
 
     <div class="mp mp-ctrl">
-      <div class="mp-title"><h4>Network explorer</h4><span>207 sensors · real coordinates</span></div>
+      <div class="mp-title"><h4>Sensor network</h4><span>All 207 sensors at their real locations</span></div>
       <div class="seg" id="modeSeg">
         <button data-mode="live" aria-pressed="true">Traffic</button>
-        <button data-mode="error" aria-pressed="false">Model error</button>
+        <button data-mode="error" aria-pressed="false">Error</button>
         <button data-mode="compare" aria-pressed="false">Compare</button>
-        <button data-mode="quality" aria-pressed="false">Data gaps</button>
+        <button data-mode="quality" aria-pressed="false">Gaps</button>
       </div>
 
       <div id="ctlLive">
         <div class="mp-row">
           <div class="clock">
             <button class="play" id="playBtn" aria-label="Play or pause the day"><svg viewBox="0 0 14 14" id="playIcon"><path d="M2 1l11 6-11 6z"/></svg></button>
-            <div><div class="clock-t" id="clockT">08:00</div><div class="clock-s" id="clockS">Network avg 54.0 mph</div></div>
+            <div><div class="clock-t" id="clockT">08:00</div><div class="clock-s" id="clockS">Network average</div></div>
           </div>
           <input type="range" id="hourRange" min="0" max="23.99" step="0.01" value="8" aria-label="Hour of day">
-          <div class="hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+          <div class="hours"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
         </div>
       </div>
 
       <div id="ctlError" hidden>
-        <div class="mp-row"><label>Model</label><select id="errModel"></select></div>
+        <div class="mp-row"><label for="errModel">Model</label><select id="errModel"></select></div>
       </div>
 
       <div id="ctlCompare" hidden>
         <div class="mp-row two">
-          <div><label class="lbl">Model A</label><select id="cmpA"></select></div>
-          <div><label class="lbl">vs baseline B</label><select id="cmpB"></select></div>
+          <div><label class="lbl" for="cmpA">Model A</label><select id="cmpA"></select></div>
+          <div><label class="lbl" for="cmpB">Model B</label><select id="cmpB"></select></div>
         </div>
       </div>
 
@@ -91,9 +88,9 @@
           </div>
         </div>
         <div class="mp-row">
-          <label>Time window</label>
+          <label>Hours scored</label>
           <div class="seg" id="perSeg">
-            <button data-p="all" aria-pressed="true">All test hours</button>
+            <button data-p="all" aria-pressed="true">All hours</button>
             <button data-p="peak" aria-pressed="false">Rush hours</button>
           </div>
         </div>
@@ -114,232 +111,218 @@
 
     <div class="mp mp-info" id="info"></div>
     <div class="mp mp-stat" id="mstat"></div>
-    <div class="mp mp-hint" id="hint">Click any sensor for its 24-hour profile and model errors</div>
+    <div class="mp mp-hint" id="hint">Click a sensor to see its day and each model's error</div>
   </div>
-  <p class="map-note">Sensor positions are the published METR-LA coordinates (DCRNN repository). Speeds are per-sensor hourly means over Mar 1 – Jun 27 2012. Errors are measured on the held-out test period (Jun 4 – Jun 27). The road graph is the DCRNN road-distance adjacency (1,515 directed links), drawn as straight lines between sensors. Basemap © OpenStreetMap contributors, © CARTO.</p>
+  <p class="map-note">Sensor positions are the published METR-LA coordinates. Traffic mode shows each sensor's mean speed for each hour of the day, averaged over Mar 1 to Jun 27, 2012. Error mode shows mean absolute error on the test weeks, Jun 4 to Jun 27. Road-graph links are the DCRNN road-distance adjacency (1,515 directed links), drawn as straight lines. Basemap © OpenStreetMap contributors, © CARTO.</p>
 </section>
 
-<!-- ================= OVERVIEW / PIPELINE ================= -->
 <section class="s wrap" id="overview">
-  <div class="s-head reveal">
-    <div class="s-num">00 · The project at a glance</div>
-    <h2>From raw loop detectors to a traffic-light decision</h2>
-    <p>The project runs as one pipeline: data checks, features, classical ML, graph deep learning, and a fair evaluation. A signal-control simulation at the end tests whether the forecasts are actually useful.</p>
+  <div class="s-head">
+    <h2>Six steps from raw detectors to a signal-timing test</h2>
   </div>
-  <div class="pipe reveal">
-    <div class="step dt"><div class="n">01</div><h4>Data audit</h4><p>207 sensors × 34,272 five-minute steps. SHA-256 checked. 8.1% zero readings treated as outages, not jams.</p></div>
-    <div class="step dt"><div class="n">02</div><h4>Leak-free split</h4><p>Chronological 70 / 10 / 20 split. All four horizons of a sample stay inside one partition. No shuffling.</p></div>
-    <div class="step p1"><div class="n">03</div><h4>Phase 1 · ML</h4><p>32 causal features per sensor, plus a historical-average prior. Persistence, HA, Random Forest, XGBoost.</p></div>
-    <div class="step p2"><div class="n">04</div><h4>Phase 2 · DL</h4><p>Raw 12-step windows on the full road graph. GRU (no graph), GAT, DCRNN, plus identity and shuffled-graph controls.</p></div>
-    <div class="step ev"><div class="n">05</div><h4>Fair evaluation</h4><p>Same masked targets for all 11 models. Pre-registered hypotheses H0–H5, tested with a paired 2-day block bootstrap.</p></div>
-    <div class="step ev"><div class="n">06</div><h4>Signal sim</h4><p>3,780 simulated runs of one signalised approach, driven by real test speeds and each model's forecasts.</p></div>
+  <div class="pipe">
+    <div class="step"><div class="n">1</div><h4>Audit the data</h4><p>207 sensors × 34,272 five-minute steps, checksummed. The 8.1% of readings that are exactly zero are treated as outages, not jams.</p></div>
+    <div class="step"><div class="n">2</div><h4>Split by time</h4><p>Train on the first 70%, tune on the next 10%, test on the last 20%. Every target of a sample stays inside one split.</p></div>
+    <div class="step p1"><div class="n">3</div><h4>Phase 1: ML</h4><p>32 causal features per sensor plus a historical-average prior. Persistence, historical average, Random Forest, XGBoost.</p></div>
+    <div class="step p2"><div class="n">4</div><h4>Phase 2: graphs</h4><p>Raw one-hour windows from all sensors at once. GRU without a graph, GAT and DCRNN, plus matched graph controls.</p></div>
+    <div class="step"><div class="n">5</div><h4>Score fairly</h4><p>Same masked targets for all 11 models. Hypotheses fixed in advance and tested with a paired block bootstrap.</p></div>
+    <div class="step"><div class="n">6</div><h4>Simulate a signal</h4><p>3,780 runs of one signalised approach, driven by real test speeds and each model's real forecasts.</p></div>
   </div>
 </section>
 
-<!-- ================= DATA ================= -->
 <section class="s wrap" id="data">
-  <div class="s-head reveal">
-    <div class="s-num">01 · The data</div>
-    <h2>Four months of LA freeway speeds, every five minutes</h2>
-    <p>METR-LA comes from loop detectors on Los Angeles County freeways (Caltrans PeMS), collected Mar 1 – Jun 27 2012. Rush hour shows up clearly: the network average falls from about 63 mph at night to under 50 mph at the evening peak.</p>
+  <div class="s-head">
+    <h2>Evening rush drops the network to 50 mph from 63 at night</h2>
+    <p>METR-LA is loop-detector data from Los Angeles County freeways (Caltrans PeMS), Mar 1 to Jun 27, 2012, one reading every five minutes.</p>
   </div>
   <div class="grid g3">
-    <div class="card span2 reveal">
-      <div class="card-head"><div><h3>Network speed through the day</h3><div class="sub">Mean valid speed across all 207 sensors, by hour of day</div></div></div>
+    <div class="card span2">
+      <h3>Network speed through the day</h3>
+      <div class="sub">Mean valid speed across all 207 sensors, by hour</div>
       <div class="chart"><canvas id="chHourly"></canvas></div>
     </div>
-    <div class="card reveal">
-      <h3>Speed by traffic period</h3>
-      <div class="sub">Mean valid speed (mph)</div>
+    <div class="card">
+      <h3>Speed by period</h3>
+      <div class="sub">Mean valid speed, mph</div>
       <div class="chart short"><canvas id="chPeriods"></canvas></div>
     </div>
   </div>
-  <div class="grid g2" style="margin-top:16px">
-    <div class="card reveal">
-      <h3>Chronological split, no leakage</h3>
-      <div class="sub">Train on the past, tune on the next 12 days, test on the final 3 weeks</div>
+  <div class="grid g2" style="margin-top:20px">
+    <div class="card">
+      <h3>Chronological split</h3>
+      <div class="sub">Train on the past, tune on the next 12 days, test on the final three weeks</div>
       <div class="timeline" id="timeline"></div>
       <div class="tl-legend" id="tlLegend"></div>
-      <div class="callout" style="margin-top:16px"><p><b>Input:</b> the last 12 readings (1 hour). <b>Output:</b> speed at +5, +15, +30 and +60 min. All four targets of a sample must fall inside the same partition.</p></div>
+      <div class="callout"><p><b>Input:</b> the last 12 readings (one hour). <b>Output:</b> speed 5, 15, 30 and 60 minutes later.</p></div>
     </div>
-    <div class="card reveal">
-      <h3>Missing data is a first-class problem</h3>
-      <div class="sub">A reading of exactly 0 mph means the sensor was down, not that traffic stopped</div>
+    <div class="card">
+      <h3>Every sensor has outages</h3>
+      <div class="sub">Share of each sensor's readings that are exactly 0 mph</div>
       <div class="chart short"><canvas id="chZero"></canvas></div>
-      <p style="font-size:13px;margin-top:10px">575,302 readings (8.1%) are exactly zero. We mask them out of every metric, following the DCRNN benchmark convention. Models see a missing-data flag instead of a fake 0. Switch the map to <b>Data gaps</b> to see where the outages are.</p>
+      <p style="font-size:14px;margin-top:10px">575,302 readings (8.1%) are zero. They are masked out of every metric, as in the DCRNN benchmark, and the models get a missing-data flag instead. The <b>Gaps</b> view on the map shows where they are.</p>
     </div>
   </div>
 </section>
 
-<!-- ================= PHASE 1 ================= -->
-<section class="s wrap" id="phase1">
-  <div class="phase-banner p1 reveal">
-    <div class="big">Phase 1</div>
-    <h3>Classical machine learning, with each sensor on its own</h3>
-    <p>Every sensor is forecast only from its own past. We engineer 32 causal features (lags, rolling statistics, trends, time of day, missing-data flags) and train tree ensembles. Then we add a <b>historical-average prior</b>, "what does this sensor usually do at this time?", which turned out to be the biggest single win.</p>
-    <span class="q">Question: how far can feature engineering + gradient boosting go without any spatial information?</span>
+<section class="wrap phase" id="phase1">
+  <div class="s-head">
+    <div class="s-kick p1">Phase 1 · Classical machine learning</div>
+    <h2>XGBoost with a historical-average prior cuts hour-ahead error by 31%</h2>
+    <p>Each sensor is forecast from its own past only. We built 32 causal features (lags, rolling statistics, trends, calendar, missing-data flags) and trained tree ensembles. Adding "what this sensor usually does at this time" as a feature gave the largest gain.</p>
   </div>
 
-  <div class="grid g5" style="margin-top:18px" id="p1Cards"></div>
+  <div class="lineup" id="p1Cards"></div>
 
-  <div class="grid g2" style="margin-top:16px">
-    <div class="card reveal">
+  <div class="grid g2" style="margin-top:24px">
+    <div class="card">
       <div class="card-head">
-        <div><h3>Error grows with the horizon</h3><div class="sub">Test MAE (mph, lower is better)</div></div>
-        <div class="seg" id="p1PerSeg" style="min-width:200px"><button data-p="all" aria-pressed="true">All hours</button><button data-p="peak" aria-pressed="false">Rush hours</button></div>
+        <div><h3>Error grows with the horizon</h3><div class="sub">Test MAE, mph (lower is better)</div></div>
+        <div class="seg" id="p1PerSeg"><button data-p="all" aria-pressed="true">All hours</button><button data-p="peak" aria-pressed="false">Rush hours</button></div>
       </div>
       <div class="chart"><canvas id="chP1"></canvas></div>
     </div>
-    <div class="card reveal">
+    <div class="card">
       <div class="card-head">
-        <div><h3>What the champion looks at</h3><div class="sub">XGBoost feature importance (gain), 60-min horizon</div></div>
-        <div class="seg" id="impSeg" style="min-width:200px"><button data-k="xgb_ha" aria-pressed="true">XGBoost + HA</button><button data-k="xgb32" aria-pressed="false">XGBoost 32</button></div>
+        <div><h3>What the best model looks at</h3><div class="sub">XGBoost feature importance (gain), 60-min horizon</div></div>
+        <div class="seg" id="impSeg"><button data-k="xgb_ha" aria-pressed="true">XGBoost + HA</button><button data-k="xgb32" aria-pressed="false">XGBoost 32</button></div>
       </div>
       <div class="chart"><canvas id="chImp"></canvas></div>
     </div>
   </div>
 
-  <div class="grid g3" style="margin-top:16px">
-    <div class="card span2 reveal">
-      <h3>Random Forest ablation: which features matter?</h3>
-      <div class="sub">Test MAE as feature groups are added (A: lags only → D: all 32 features)</div>
+  <div class="grid g3" style="margin-top:20px">
+    <div class="card span2">
+      <h3>Time-of-day features give the biggest jump</h3>
+      <div class="sub">Random Forest test MAE as feature groups are added</div>
       <div class="chart short"><canvas id="chAbl"></canvas></div>
     </div>
-    <div class="card reveal">
+    <div class="card feat">
       <h3>Feature set</h3>
-      <div class="sub">All features are causal (backward-looking only)</div>
-      <div class="lbl">Lags &amp; trends</div>
-      <div class="chips" style="margin-bottom:10px"><span class="chip">speed_lag_0…11</span><span class="chip">speed_change_5/15/30min</span></div>
+      <div class="sub">All features look backward only</div>
+      <div class="lbl">Lags and trends</div>
+      <div class="chips"><span class="chip">speed lag 0–11</span><span class="chip">change over 5, 15, 30 min</span></div>
       <div class="lbl">Rolling windows</div>
-      <div class="chips" style="margin-bottom:10px"><span class="chip">mean 15/30/60</span><span class="chip">std 15/30/60</span><span class="chip">min/max 30</span></div>
+      <div class="chips"><span class="chip">mean 15/30/60</span><span class="chip">std 15/30/60</span><span class="chip">min and max 30</span></div>
       <div class="lbl">Calendar</div>
-      <div class="chips" style="margin-bottom:10px"><span class="chip">hour sin/cos</span><span class="chip">dow sin/cos</span><span class="chip">is_weekend</span><span class="chip">AM / PM peak</span></div>
+      <div class="chips"><span class="chip">hour sin/cos</span><span class="chip">weekday sin/cos</span><span class="chip">weekend</span><span class="chip">AM and PM peak</span></div>
       <div class="lbl">Data quality</div>
-      <div class="chips" style="margin-bottom:10px"><span class="chip">missing flag</span><span class="chip">missing count 60min</span></div>
-      <div class="lbl">+ HA prior (XGBoost + HA)</div>
+      <div class="chips"><span class="chip">missing flag</span><span class="chip">missing count, last hour</span></div>
+      <div class="lbl">Historical-average prior</div>
       <div class="chips"><span class="chip k">ha_target</span><span class="chip k">ha_delta</span><span class="chip k">anomaly_now</span></div>
     </div>
   </div>
-  <div class="callout warm reveal"><p><b>Phase 1 takeaway.</b> XGBoost + HA cut 60-minute error by <b id="p1Gain">31%</b> versus persistence. Its most important feature is <code>anomaly_now</code>: how far the current speed sits from this sensor's usual speed at this time of day. But every Phase 1 model is blind to what is happening <i>upstream</i>, so it cannot see a jam coming down the freeway. That blind spot motivates Phase 2.</p></div>
+  <div class="callout warm"><p>The top feature, <code>anomaly_now</code>, measures how far the current speed is from this sensor's usual speed at this hour. Every Phase 1 model is still blind to what is happening upstream, so none of them can see a jam travelling toward the sensor. Phase 2 addresses that.</p></div>
 </section>
 
-<!-- ================= PHASE 2 ================= -->
-<section class="s wrap" id="phase2">
-  <div class="phase-banner p2 reveal">
-    <div class="big">Phase 2</div>
-    <h3>Deep learning on the road graph</h3>
-    <p>Jams travel. A slowdown at one detector often shows up minutes later at the next one along the freeway. Phase 2 feeds raw 12-step windows from <b>all 207 sensors at once</b> into graph neural networks that pass messages along 1,515 directed road links. Matched <b>controls</b> isolate the graph's contribution: the same architecture with the graph removed (identity) or with its links scrambled (shuffled).</p>
-    <span class="q">Question: does knowing the road network beat the best per-sensor model?</span>
+<section class="wrap phase" id="phase2">
+  <div class="s-head">
+    <div class="s-kick p2">Phase 2 · Deep learning on the road graph</div>
+    <h2>DCRNN matches the best tree model and catches more jam onsets</h2>
+    <p>A slowdown at one detector usually reaches the next one along the freeway minutes later. Phase 2 feeds one-hour windows from all 207 sensors into graph neural networks that pass information along 1,515 directed road links. Controls with the graph removed (identity) or scrambled (shuffled) measure what the graph itself adds.</p>
   </div>
 
-  <div class="grid g3" style="margin-top:18px" id="p2Cards"></div>
+  <div class="lineup three" id="p2Cards"></div>
 
-  <div class="grid g2" style="margin-top:16px">
-    <div class="card reveal">
+  <div class="grid g2" style="margin-top:24px">
+    <div class="card">
       <div class="card-head">
-        <div><h3>Phase 1 vs Phase 2 across horizons</h3><div class="sub">Test MAE (mph). Dashed lines are Phase 1.</div></div>
-        <div class="seg" id="p2PerSeg" style="min-width:200px"><button data-p="all" aria-pressed="true">All hours</button><button data-p="peak" aria-pressed="false">Rush hours</button></div>
+        <div><h3>Phase 1 and Phase 2 by horizon</h3><div class="sub">Test MAE, mph. Dashed lines are Phase 1 and baseline.</div></div>
+        <div class="seg" id="p2PerSeg"><button data-p="all" aria-pressed="true">All hours</button><button data-p="peak" aria-pressed="false">Rush hours</button></div>
       </div>
       <div class="chart tall"><canvas id="chP2"></canvas></div>
     </div>
-    <div class="card reveal">
-      <h3>Does the graph matter? Controls say yes</h3>
-      <div class="sub">60-min test MAE: same architecture, real graph vs no / scrambled graph</div>
+    <div class="card">
+      <h3>Removing the real graph costs DCRNN 0.65 mph</h3>
+      <div class="sub">60-min test MAE: same architecture with the real road graph, no graph, or a shuffled graph</div>
       <div class="chart tall"><canvas id="chCtrl"></canvas></div>
     </div>
   </div>
 
-  <div class="grid g2" style="margin-top:16px">
-    <div class="card reveal">
-      <h3>Catching the start of a jam</h3>
-      <div class="sub">60-min onset recall: the share of "free-flow now → congested in 60 min" events each model predicted</div>
+  <div class="grid g2" style="margin-top:20px">
+    <div class="card">
+      <h3>Jam onsets caught an hour ahead</h3>
+      <div class="sub">Share of "free-flowing now, congested in 60 min" events each model predicted</div>
       <div class="chart tall"><canvas id="chOnset"></canvas></div>
     </div>
-    <div class="card reveal">
-      <h3>Pre-registered hypotheses</h3>
-      <div class="sub">Written before testing. Verdicts from a paired 2-day block bootstrap (2,000 resamples, 95% CI)</div>
+    <div class="card">
+      <h3>Hypotheses fixed before testing</h3>
+      <div class="sub">Verdicts from a paired two-day block bootstrap, 2,000 resamples, 95% intervals</div>
       <div id="hyps"></div>
     </div>
   </div>
 
-  <div class="card reveal" style="margin-top:16px">
+  <div class="card" style="margin-top:20px">
     <div class="card-head">
-      <div><h3>Case study: one Monday at sensor 717468</h3><div class="sub" id="caseSub">Actual speed vs forecasts made 15 or 60 minutes earlier</div></div>
-      <div class="toggle-row">
-        <div class="seg" id="caseHz"><button data-h="15min" aria-pressed="false">15 min ahead</button><button data-h="60min" aria-pressed="true">60 min ahead</button></div>
-      </div>
+      <div><h3>One Monday at sensor 717468</h3><div class="sub" id="caseSub">Actual speed against forecasts made earlier</div></div>
+      <div class="seg" id="caseHz"><button data-h="15min" aria-pressed="false">15 min ahead</button><button data-h="60min" aria-pressed="true">60 min ahead</button></div>
     </div>
     <div class="chart tall"><canvas id="chCase"></canvas></div>
-    <p style="font-size:13px;margin:10px 0 0">Sensor 717468 is in the North-central cluster, one of the most congested sensors in the network (you can find it on the map above). Click a model in the legend to show or hide it.</p>
+    <p style="font-size:14px;margin:10px 0 0">Sensor 717468 is one of the most congested in the network; it is ringed on the map. Click a model in the legend to show or hide it.</p>
   </div>
-  <div class="callout reveal"><p><b>Phase 2 takeaway.</b> DCRNN has the lowest error at 5, 15 and 30 minutes, significantly lower than XGBoost + HA at 15 and 30. At 60 minutes the two are statistically tied on average error, but DCRNN catches more jam onsets (<b id="onsetD">41%</b> vs <b id="onsetX">34%</b>). The controls point to the road graph as the source of the gain: removing the real graph (identity) costs DCRNN 0.65 mph at 60 min, and a scrambled graph recovers only a small part of GAT's gain.</p></div>
+  <div class="callout cool"><p>DCRNN has the lowest error at 5, 15 and 30 minutes, and is significantly better than XGBoost + HA at 15 and 30. At 60 minutes the two are statistically tied on error, but DCRNN catches more jam onsets: <b id="onsetD">41%</b> against <b id="onsetX">34%</b>. A scrambled graph recovers only a small part of GAT's gain, so most of the improvement comes from the real road links.</p></div>
 </section>
 
-<!-- ================= RESULTS ================= -->
 <section class="s wrap" id="results">
-  <div class="s-head reveal">
-    <div class="s-num"><span class="pill ev">Evaluation</span> 02 · Leaderboard</div>
-    <h2>All 11 models, one fair test</h2>
-    <p>Same held-out period (Jun 4 – Jun 27 2012), the same masked targets, and the same metrics for every model. Deep models are averaged over up to 3 training seeds. Click a column to sort.</p>
+  <div class="s-head">
+    <div class="s-kick">Evaluation</div>
+    <h2>All 11 models on the same three test weeks</h2>
+    <p>Jun 4 to Jun 27, 2012, with the same masked targets and metrics for every model. Deep models are averaged over up to three training seeds. Click a column heading to sort.</p>
   </div>
-  <div class="card reveal">
+  <div class="card">
     <div class="card-head">
       <div class="toggle-row">
         <div class="seg" id="lbHz"><button data-h="5min" aria-pressed="false">5 min</button><button data-h="15min" aria-pressed="false">15 min</button><button data-h="30min" aria-pressed="false">30 min</button><button data-h="60min" aria-pressed="true">60 min</button></div>
-        <div class="seg" id="lbPer"><button data-p="all" aria-pressed="true">All</button><button data-p="peak" aria-pressed="false">Rush</button><button data-p="off_peak" aria-pressed="false">Off-peak</button></div>
+        <div class="seg" id="lbPer"><button data-p="all" aria-pressed="true">All hours</button><button data-p="peak" aria-pressed="false">Rush</button><button data-p="off_peak" aria-pressed="false">Off-peak</button></div>
       </div>
     </div>
     <div class="tbl-wrap"><table class="lb" id="lb"></table></div>
   </div>
-  <div class="card reveal" style="margin-top:16px">
-    <h3>Where is forecasting hardest?</h3>
-    <div class="sub">60-min test MAE by area of the network. Congested central corridors are far harder than outlying freeways.</div>
+  <div class="card" style="margin-top:20px">
+    <h3>Central corridors are the hardest to forecast</h3>
+    <div class="sub">60-min test MAE by area of the network (number of sensors in brackets)</div>
     <div class="chart tall"><canvas id="chRegion"></canvas></div>
   </div>
 </section>
 
-<!-- ================= IMPACT ================= -->
 <section class="s wrap" id="impact">
-  <div class="s-head reveal">
-    <div class="s-num">03 · Does it matter downstream?</div>
-    <h2>From a forecast to a green light</h2>
-    <p>We plugged each model's real test forecasts into a queue simulator of one signalised approach, run across the 30 most congested sensors on 18 test weekdays (06:00–21:00).</p>
+  <div class="s-head">
+    <div class="s-kick">Downstream test</div>
+    <h2>Adapting the signal matters far more than which forecast drives it</h2>
+    <p>Each model's real test forecasts drove a queue simulator of one signalised approach, at the 30 most congested sensors over 18 test weekdays, 06:00 to 21:00.</p>
   </div>
   <div class="grid g2">
-    <div class="card reveal">
-      <h3>Mean delay per vehicle by signal policy</h3>
-      <div class="sub">Seconds, averaged over <span id="sigRuns">3,780</span> runs (log-scaled bars)</div>
+    <div class="card">
+      <h3>Mean delay per vehicle</h3>
+      <div class="sub">Seconds, averaged over <span id="sigRuns">3,780</span> runs. Bars use a log scale.</div>
       <div id="policies"></div>
     </div>
-    <div class="card reveal">
-      <h3>What this shows, honestly</h3>
+    <div class="card">
+      <h3>What the simulation shows</h3>
       <ul class="list">
-        <li><b>Adapting at all is what matters.</b> Any speed-aware policy cuts delay from ~2,179 s to ~27 s per vehicle and removes spillback in this setup.</li>
-        <li><b>Better forecasts help only a little.</b> Forecast-driven policies beat the purely reactive one by under 1 s per vehicle, and come within 0.4–0.7 s of a perfect-knowledge oracle.</li>
-        <li><b>DCRNN ≈ XGBoost + HA</b> for control here, which matches their tie on 60-min MAE.</li>
+        <li>Any speed-aware policy cuts delay from about 2,179 s to about 27 s per vehicle and removes spillback in this setup.</li>
+        <li>Forecast-driven policies beat the purely reactive one by under 1 s per vehicle, and come within 0.4 to 0.7 s of a perfect-knowledge oracle.</li>
+        <li>DCRNN and XGBoost + HA perform the same here, in line with their tie on 60-min error.</li>
       </ul>
       <div class="callout red"><p id="sigDisc"></p></div>
     </div>
   </div>
 </section>
 
-<!-- ================= LIMITS ================= -->
 <section class="s wrap" id="limits">
-  <div class="s-head reveal">
-    <div class="s-num">04 · Rigour</div>
-    <h2>What we did to keep ourselves honest</h2>
+  <div class="s-head">
+    <h2>How the results were checked, and where they stop</h2>
   </div>
   <div class="grid g3">
-    <div class="card reveal"><h3>Reproducible</h3><ul class="list"><li>SHA-256 manifest for every raw file</li><li>Fixed seeds; deep models run over 3 seeds and report mean ± sd</li><li>185 automated tests across Phase 1 + 2</li><li>Phase 1 numbers re-computed by the Phase 2 evaluator: 0.000 MAE difference</li></ul></div>
-    <div class="card reveal"><h3>Statistically careful</h3><ul class="list"><li>Hypotheses H0–H5 written down before testing</li><li>Paired 2-day moving-block bootstrap, which respects autocorrelation</li><li>We report the hypotheses that failed (H0, H2) too</li><li>Controls (identity / shuffled graph) isolate the graph effect</li></ul></div>
-    <div class="card reveal"><h3>Known limits</h3><ul class="list"><li>2012 data, 207 sensors, a single city</li><li>DCRNN hit its 50-min training cap after 14 epochs while still improving</li><li>Region labels are coordinate clusters, not verified freeway IDs</li><li>The signal study is a simulation, not a field trial</li></ul></div>
+    <div class="card"><h3>Reproducible</h3><ul class="list"><li>SHA-256 manifest for every raw file</li><li>Fixed seeds; deep models run on three seeds and report mean ± sd</li><li>189 unit tests across both phases</li><li>The Phase 2 evaluator reproduces every Phase 1 number exactly</li></ul></div>
+    <div class="card"><h3>Statistically careful</h3><ul class="list"><li>Hypotheses H0 to H5 written down before testing</li><li>Paired two-day block bootstrap, which respects autocorrelation</li><li>Failed hypotheses (H0, H2) are reported too</li><li>Identity and shuffled controls isolate the graph effect</li></ul></div>
+    <div class="card"><h3>Limits</h3><ul class="list"><li>2012 data from one city and one season</li><li>DCRNN hit its 50-minute training cap after 14 epochs while still improving</li><li>Regions are coordinate clusters, not verified freeway IDs</li><li>The signal study is a simulation, not a field trial</li></ul></div>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
-    <div>LA Traffic Forecasting · METR-LA (Li et al., DCRNN, ICLR 2018) · Built Oct–Nov 2026 as a university team project. My part: baselines, XGBoost + HA, DCRNN and the GRU control.</div>
-    <div><a href="https://github.com/CODERNSINGH/Traffic-flow" target="_blank" rel="noopener">Source on GitHub</a></div>
+    <div>Built Oct to Nov 2026 as a university team project. My part: the baselines and XGBoost + HA in Phase 1, DCRNN and the no-graph GRU in Phase 2.</div>
+    <div>Data: METR-LA (Li et al., DCRNN, ICLR 2018) · <a href="https://github.com/CODERNSINGH/Traffic-flow" target="_blank" rel="noopener">Source on GitHub</a></div>
   </div>
 </footer>
 

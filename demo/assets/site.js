@@ -18,9 +18,9 @@ const PH = { persistence: 'bl', historical_average: 'bl', random_forest_32: 'p1'
 const phaseOf = m => PH[m] || 'p2';
 const PHL = { bl: 'Baseline', p1: 'Phase 1', p2: 'Phase 2' };
 const COL = {
-  persistence: '#7b8797', historical_average: '#a7b1bf', random_forest_32: '#ff8a5c', xgboost_32: '#ffd98a',
-  xgboost_ha: '#ffb547', gru_local: '#a98bff', gat_identity: '#46699c', gat_shuffled: '#8aa4cc', gat: '#5aa2ff',
-  dcrnn_identity: '#2b8a84', dcrnn: '#3ad1c6',
+  persistence: '#8a847c', historical_average: '#bdb7ae', random_forest_32: '#e8935c', xgboost_32: '#f0b98a',
+  xgboost_ha: '#c2410c', gru_local: '#9b8fd6', gat_identity: '#a9b3ec', gat_shuffled: '#c7cdf3', gat: '#5b6cf0',
+  dcrnn_identity: '#8f9ade', dcrnn: '#1d2bd8',
 };
 const MODELS = Object.keys(NAME);
 const fmt = (v, d = 2) => (v == null || isNaN(v) ? '–' : Number(v).toFixed(d));
@@ -43,13 +43,13 @@ function ramp(stops) { // stops: [[t, '#hex'], ...] t ascending
     return rgb2hex(s[s.length - 1][1]);
   };
 }
-const SPEED_STOPS = [[22, '#c2185b'], [35, '#ff3b3b'], [45, '#ff8a3d'], [53, '#ffd24a'], [60, '#9be15d'], [66, '#2fd39a']];
+const SPEED_STOPS = [[22, '#8e0b2e'], [35, '#d7261e'], [45, '#f07c1a'], [53, '#f2c12e'], [60, '#7cbf3a'], [66, '#1f9d55']];
 const speedCol = ramp(SPEED_STOPS);
-const ERR_STOPS = [[0, '#2fd39a'], [.35, '#d6e05a'], [.6, '#ffb547'], [.82, '#ff5a4e'], [1, '#c2185b']];
+const ERR_STOPS = [[0, '#1f9d55'], [.35, '#b9cf3a'], [.6, '#f2a12e'], [.82, '#d7261e'], [1, '#8e0b2e']];
 const errCol = ramp(ERR_STOPS);
-const DIV_STOPS = [[-1, '#ff5a4e'], [-.35, '#c9705f'], [0, '#566173'], [.35, '#4fa7a0'], [1, '#3ad1c6']];
+const DIV_STOPS = [[-1, '#c2410c'], [-.35, '#e8a27e'], [0, '#d9d5cf'], [.35, '#8f9ae8'], [1, '#1d2bd8']];
 const divCol = ramp(DIV_STOPS);
-const GAP_STOPS = [[0, '#2b3a4e'], [.15, '#5aa2ff'], [.45, '#a98bff'], [1, '#ff5aa8']];
+const GAP_STOPS = [[0, '#cfd4f7'], [.3, '#7c88e8'], [.6, '#4b2bb5'], [1, '#14110f']];
 const gapCol = ramp(GAP_STOPS);
 const gradCss = (stops, lo, hi) => 'linear-gradient(90deg,' + stops.map(([t, c]) => `${c} ${((t - lo) / (hi - lo) * 100).toFixed(1)}%`).join(',') + ')';
 
@@ -72,15 +72,14 @@ const S = { mode: 'live', hour: 8, playing: false, h: '60min', per: 'all', model
   const x = M('all', 'xgboost_ha', '60min').mae, p = M('all', 'persistence', '60min').mae;
   const on = D.events.dcrnn['60min'].onset;
   const items = [
-    [D.eda.sensors, '', 'freeway loop detectors, Los Angeles County'],
-    [comma(D.eda.timestamps), '', '5-minute time steps (Mar–Jun 2012)'],
+    [D.eda.sensors, '', 'freeway loop detectors'],
+    [comma(D.eda.timestamps), '', 'five-minute steps, Mar to Jun 2012'],
     [(D.eda.cells / 1e6).toFixed(1), 'M', 'sensor readings audited'],
-    [MODELS.length, '', 'models compared on one fair test'],
-    [fmt(x, 2), 'mph', `best 60-min MAE (XGBoost + HA), ${Math.round((1 - x / p) * 100)}% below persistence`, 'hl'],
-    [fmt(on, 0), '%', 'of jam onsets caught 60 min ahead by DCRNN', 'hl'],
+    [MODELS.length, '', 'models on one test set'],
+    [fmt(x, 2), 'mph', `best 60-min error (XGBoost + HA), ${Math.round((1 - x / p) * 100)}% below persistence`],
+    [fmt(on, 0), '%', 'of jam onsets caught 60 min ahead (DCRNN)', 'hl'],
   ];
   $('#kpis').innerHTML = items.map(([v, u, l, c]) => `<div class="kpi ${c || ''}"><div class="v">${v}<small>${u}</small></div><div class="l">${l}</div></div>`).join('');
-  $('#p1Gain').textContent = Math.round((1 - x / p) * 100) + '%';
   $('#onsetD').textContent = fmt(on, 0) + '%';
   $('#onsetX').textContent = fmt(D.events.xgboost_ha['60min'].onset, 0) + '%';
 })();
@@ -162,10 +161,10 @@ function paint() {
 }
 
 const HEAT_COLORS = {
-  live: ['rgba(0,0,0,0)', 'rgba(255,196,71,0.35)', 'rgba(255,138,61,0.6)', 'rgba(255,59,59,0.8)', 'rgba(194,24,91,0.92)'],
-  error: ['rgba(0,0,0,0)', 'rgba(255,210,74,0.3)', 'rgba(255,138,61,0.55)', 'rgba(255,90,78,0.78)', 'rgba(194,24,91,0.9)'],
-  compare: ['rgba(0,0,0,0)', 'rgba(58,209,198,0.18)', 'rgba(58,209,198,0.4)', 'rgba(58,209,198,0.6)', 'rgba(120,255,240,0.8)'],
-  quality: ['rgba(0,0,0,0)', 'rgba(90,162,255,0.25)', 'rgba(169,139,255,0.5)', 'rgba(255,90,168,0.7)', 'rgba(255,90,168,0.9)'],
+  live: ['rgba(0,0,0,0)', 'rgba(242,193,46,0.35)', 'rgba(240,124,26,0.55)', 'rgba(215,38,30,0.7)', 'rgba(142,11,46,0.85)'],
+  error: ['rgba(0,0,0,0)', 'rgba(242,193,46,0.3)', 'rgba(240,124,26,0.5)', 'rgba(215,38,30,0.65)', 'rgba(142,11,46,0.8)'],
+  compare: ['rgba(0,0,0,0)', 'rgba(29,43,216,0.12)', 'rgba(29,43,216,0.25)', 'rgba(29,43,216,0.4)', 'rgba(29,43,216,0.55)'],
+  quality: ['rgba(0,0,0,0)', 'rgba(124,136,232,0.25)', 'rgba(75,43,181,0.4)', 'rgba(75,43,181,0.55)', 'rgba(20,17,15,0.65)'],
 };
 function heatColorExpr(mode) {
   const c = HEAT_COLORS[mode];
@@ -173,10 +172,10 @@ function heatColorExpr(mode) {
 }
 
 function initMap() {
-  if (!window.maplibregl) { $('#map').innerHTML = '<p style="padding:30px;color:#aeb9c7">Map library failed to load. Check your connection.</p>'; return; }
+  if (!window.maplibregl) { $('#map').innerHTML = '<p style="padding:30px;color:#716c66">Map library failed to load. Check your connection.</p>'; return; }
   map = new maplibregl.Map({
     container: 'map',
-    style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+    style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
     bounds, fitBoundsOptions: { padding: isMobile ? 30 : { top: 50, bottom: 50, left: 360, right: 60 } },
     attributionControl: { compact: true }, cooperativeGestures: isMobile, maxPitch: 70,
   });
@@ -188,9 +187,9 @@ function initMap() {
     map.addSource('edges', { type: 'geojson', data: edgeFC() });
 
     map.addLayer({ id: 'edges', type: 'line', source: 'edges', layout: { visibility: 'none', 'line-cap': 'round' },
-      paint: { 'line-color': '#5aa2ff', 'line-width': ['interpolate', ['linear'], ['get', 'w'], 0.1, 0.6, 1, 2.4], 'line-opacity': ['interpolate', ['linear'], ['get', 'w'], 0.1, 0.18, 1, 0.75] } }, firstSymbol);
+      paint: { 'line-color': '#1d2bd8', 'line-width': ['interpolate', ['linear'], ['get', 'w'], 0.1, 0.6, 1, 2.4], 'line-opacity': ['interpolate', ['linear'], ['get', 'w'], 0.1, 0.18, 1, 0.75] } }, firstSymbol);
     map.addLayer({ id: 'edges-sel', type: 'line', source: 'edges', filter: ['==', ['get', 'a'], -1], layout: { 'line-cap': 'round' },
-      paint: { 'line-color': '#ffb547', 'line-width': ['interpolate', ['linear'], ['get', 'w'], 0.1, 1.2, 1, 3.6], 'line-opacity': 0.9 } }, firstSymbol);
+      paint: { 'line-color': '#c2410c', 'line-width': ['interpolate', ['linear'], ['get', 'w'], 0.1, 1.2, 1, 3.6], 'line-opacity': 0.9 } }, firstSymbol);
     map.addLayer({ id: 'heat', type: 'heatmap', source: 'pts',
       paint: {
         'heatmap-weight': ['get', 'w'],
@@ -202,15 +201,15 @@ function initMap() {
     map.addLayer({ id: 'bars', type: 'fill-extrusion', source: 'bars', layout: { visibility: 'none' },
       paint: { 'fill-extrusion-color': ['get', 'col'], 'fill-extrusion-height': ['get', 'hgt'], 'fill-extrusion-opacity': 0.92 } });
     map.addLayer({ id: 'pts-halo', type: 'circle', source: 'pts', filter: ['==', ['get', 'i'], caseIdx],
-      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 9, 13, 18], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.2, 'circle-stroke-opacity': 0.55 } });
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 9, 13, 18], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#14110f', 'circle-stroke-width': 1.4, 'circle-stroke-opacity': 0.7 } });
     map.addLayer({ id: 'pts', type: 'circle', source: 'pts',
       paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 3.2, 10, 4.8, 13, 9],
         'circle-color': ['get', 'col'],
-        'circle-stroke-color': '#0b0e13', 'circle-stroke-width': 1,
+        'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.2,
       } });
     map.addLayer({ id: 'sel', type: 'circle', source: 'pts', filter: ['==', ['get', 'i'], -1],
-      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 8, 13, 16], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.5 } });
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 8, 13, 16], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#1d2bd8', 'circle-stroke-width': 3 } });
 
     const pop = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, className: 'tip' });
     const onHover = e => {
@@ -250,12 +249,12 @@ function spark(i) {
   const hx = x(Math.min(23, S.hour));
   const dots = a.map((v, h) => `<circle cx="${x(h).toFixed(1)}" cy="${y(v).toFixed(1)}" r="1.9" fill="${speedCol(v)}"/>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="display:block">
-    <polyline points="${net}" fill="none" stroke="#5b6778" stroke-width="1" stroke-dasharray="3 3"/>
-    <polyline points="${pts}" fill="none" stroke="#e8edf3" stroke-width="1.6"/>${dots}
-    ${S.mode === 'live' ? `<line x1="${hx}" x2="${hx}" y1="4" y2="${H - 12}" stroke="#ff5a4e" stroke-width="1.2"/>` : ''}
-    <text x="4" y="${H - 1}" fill="#7b8797" font-size="9" font-family="JetBrains Mono">00</text>
-    <text x="${x(12) - 6}" y="${H - 1}" fill="#7b8797" font-size="9" font-family="JetBrains Mono">12</text>
-    <text x="${W - 16}" y="${H - 1}" fill="#7b8797" font-size="9" font-family="JetBrains Mono">23</text></svg>`;
+    <polyline points="${net}" fill="none" stroke="#b5b0a8" stroke-width="1" stroke-dasharray="3 3"/>
+    <polyline points="${pts}" fill="none" stroke="#14110f" stroke-width="1.6"/>${dots}
+    ${S.mode === 'live' ? `<line x1="${hx}" x2="${hx}" y1="4" y2="${H - 12}" stroke="#1d2bd8" stroke-width="1.4"/>` : ''}
+    <text x="4" y="${H - 1}" fill="#716c66" font-size="10" font-family="Inter">00</text>
+    <text x="${x(12) - 6}" y="${H - 1}" fill="#716c66" font-size="10" font-family="Inter">12</text>
+    <text x="${W - 16}" y="${H - 1}" fill="#716c66" font-size="10" font-family="Inter">23</text></svg>`;
 }
 
 function info(i, quiet) {
@@ -268,7 +267,7 @@ function info(i, quiet) {
   const el = $('#info');
   el.innerHTML = `<button class="x" aria-label="Close">×</button>
     <h4>Sensor ${D.ids[i]}</h4>
-    <div class="sub">${D.region[i]} · ${lats[i].toFixed(4)}, ${lons[i].toFixed(4)}${D.ids[i] === CASE_ID ? ' · <b style="color:#ffb547">case-study sensor</b>' : ''}</div>
+    <div class="sub">${D.region[i]} · ${lats[i].toFixed(4)}, ${lons[i].toFixed(4)}${D.ids[i] === CASE_ID ? ' · <b style="color:#1d2bd8">case-study sensor</b>' : ''}</div>
     <div class="mini">
       <div><b style="color:${speedCol(FF[i])}">${fmt(FF[i], 0)}</b><span>best hourly mph</span></div>
       <div><b style="color:${speedCol(minV)}">${fmt(minV, 0)}</b><span>slowest · ${String(minH).padStart(2, '0')}:00</span></div>
@@ -277,7 +276,7 @@ function info(i, quiet) {
     <div class="lbl">24-hour mean speed <span style="text-transform:none;letter-spacing:0;font-weight:500">(dashed = network)</span></div>
     ${spark(i)}
     <div class="lbl" style="margin-top:12px">Test MAE at this sensor · ${S.h.replace('min', ' min')} · ${S.per === 'all' ? 'all hours' : 'rush hours'}</div>
-    <div class="mbars">${show.map((m, k) => `<div class="mbar"><span>${NAME[m]}</span><i style="width:${(vals[k] || 0) / vmax * 100}%;background:${COL[m]}"></i><em style="${vals[k] === best ? 'color:#4fd18b' : ''}">${fmt(vals[k])}</em></div>`).join('')}</div>
+    <div class="mbars">${show.map((m, k) => `<div class="mbar"><span>${NAME[m]}</span><i style="width:${(vals[k] || 0) / vmax * 100}%;background:${COL[m]}"></i><em style="${vals[k] === best ? 'color:#137a3e' : ''}">${fmt(vals[k])}</em></div>`).join('')}</div>
     <div class="sub" style="margin:10px 0 0">Missing readings: ${fmt(D.zeroPct[i], 1)}%</div>`;
   el.querySelector('.x').onclick = deselect;
   el.classList.add('show');
@@ -296,7 +295,7 @@ function legend() {
   } else if (S.mode === 'compare') {
     const d = VAL.dom || 1;
     html = `<div class="bar" style="background:${gradCss(DIV_STOPS, -1, 1)}"></div><div class="ticks"><span>B better ${fmt(d, 1)}</span><span>0</span><span>A better ${fmt(d, 1)}</span></div>
-      <div class="cap">Teal = ${NAME[S.A]} has lower error at that sensor; red = ${NAME[S.B]} does. Heat shows where A wins.</div>`;
+      <div class="cap">Blue = ${NAME[S.A]} has lower error at that sensor; orange = ${NAME[S.B]} does. Shading shows where A wins.</div>`;
   } else {
     html = `<div class="bar" style="background:${gradCss(GAP_STOPS, 0, 1)}"></div><div class="ticks"><span>0%</span><span>${fmt((VAL.mx || 20) / 2, 0)}%</span><span>${fmt(VAL.mx || 20, 0)}%+</span></div>
       <div class="cap">Share of each sensor's readings that were exactly 0 (sensor outage), masked from training and scoring.</div>`;
@@ -311,7 +310,7 @@ function stats() {
     const worst = VAL.reduce((b, v, i) => (v.v < VAL[b].v ? i : b), 0);
     h = `<div><b>${fmt(netAt(S.hour), 1)}</b><span>network mph</span></div><div><b>${slow}</b><span>sensors &lt; 45 mph</span></div><div><b>${D.ids[worst]}</b><span>slowest now</span></div>`;
     $('#clockT').textContent = hhmm(S.hour);
-    $('#clockS').textContent = `Network avg ${fmt(netAt(S.hour), 1)} mph`;
+    $('#clockS').textContent = `Network average ${fmt(netAt(S.hour), 1)} mph`;
   } else if (S.mode === 'error') {
     const m = M(S.per, S.model, S.h);
     h = `<div><b>${fmt(m.mae)}</b><span>network MAE</span></div><div><b>${fmt(quantile(errArr(S.model), .5))}</b><span>median sensor</span></div><div><b>${fmt(Math.max(...errArr(S.model).filter(v => v != null)))}</b><span>hardest sensor</span></div>`;
@@ -394,20 +393,20 @@ legend(); stats();
 
 /* ================= CHARTS ================= */
 if (!window.Chart) return;
-Chart.defaults.color = '#aeb9c7';
-Chart.defaults.borderColor = '#1f2a38';
+Chart.defaults.color = '#45413d';
+Chart.defaults.borderColor = '#ece9e4';
 Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
-Chart.defaults.font.size = 12;
+Chart.defaults.font.size = 13;
 Chart.defaults.plugins.legend.labels.boxWidth = 12;
 Chart.defaults.plugins.legend.labels.boxHeight = 12;
 Chart.defaults.plugins.legend.labels.usePointStyle = true;
-Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(12,16,22,.95)';
-Chart.defaults.plugins.tooltip.borderColor = '#2e3b4f';
+Chart.defaults.plugins.tooltip.backgroundColor = '#14110f';
+Chart.defaults.plugins.tooltip.borderColor = '#14110f';
 Chart.defaults.plugins.tooltip.borderWidth = 1;
 Chart.defaults.plugins.tooltip.padding = 10;
 Chart.defaults.maintainAspectRatio = false;
 Chart.defaults.animation.duration = 700;
-const mph = { title: { display: true, text: 'MAE (mph)', color: '#7b8797' } };
+const mph = { title: { display: true, text: 'MAE (mph)', color: '#716c66' } };
 const charts = {};
 const lazy = (id, make) => {
   const el = document.getElementById(id);
@@ -418,11 +417,11 @@ const lazy = (id, make) => {
 /* --- data section --- */
 lazy('chHourly', el => {
   const ctx = el.getContext('2d'), g = ctx.createLinearGradient(0, 0, 0, 300);
-  g.addColorStop(0, 'rgba(255,90,78,.35)'); g.addColorStop(1, 'rgba(255,90,78,0)');
+  g.addColorStop(0, 'rgba(29,43,216,.18)'); g.addColorStop(1, 'rgba(29,43,216,0)');
   return new Chart(el, { type: 'line', data: { labels: D.hourly.map((_, h) => String(h).padStart(2, '0') + ':00'),
-    datasets: [{ label: 'Mean speed', data: D.hourly, borderColor: '#ff5a4e', backgroundColor: g, fill: true, tension: .35, pointRadius: 2.5, pointBackgroundColor: D.hourly.map(v => speedCol(v)), pointBorderWidth: 0, borderWidth: 2.2 }] },
+    datasets: [{ label: 'Mean speed', data: D.hourly, borderColor: '#1d2bd8', backgroundColor: g, fill: true, tension: .35, pointRadius: 2.5, pointBackgroundColor: D.hourly.map(v => speedCol(v)), pointBorderWidth: 0, borderWidth: 2.2 }] },
     options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.parsed.y.toFixed(1)} mph` } } },
-      scales: { y: { min: 45, max: 65, title: { display: true, text: 'mph', color: '#7b8797' } }, x: { ticks: { maxTicksLimit: 12 } } } } });
+      scales: { y: { min: 45, max: 65, title: { display: true, text: 'mph', color: '#716c66' } }, x: { ticks: { maxTicksLimit: 12 } } } } });
 });
 lazy('chPeriods', el => new Chart(el, { type: 'bar', data: { labels: D.periods.map(p => p[0].replace('Weekday ', 'Wkday ')),
   datasets: [{ data: D.periods.map(p => p[1]), backgroundColor: D.periods.map(p => speedCol(p[1])), borderRadius: 6, barThickness: 22 }] },
@@ -433,11 +432,11 @@ lazy('chZero', el => {
   return new Chart(el, { type: 'bar', data: { labels: ['<6%', '6–7%', '7–8%', '8–10%', '10–15%', '>15%'],
     datasets: [{ data: cnt, backgroundColor: bins.map((_, i) => gapCol(i / 5)), borderRadius: 6 }] },
     options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.parsed.y} sensors` } } },
-      scales: { y: { title: { display: true, text: 'sensors', color: '#7b8797' } }, x: { title: { display: true, text: 'share of readings missing', color: '#7b8797' }, grid: { display: false } } } } });
+      scales: { y: { title: { display: true, text: 'sensors', color: '#716c66' } }, x: { title: { display: true, text: 'share of readings missing', color: '#716c66' }, grid: { display: false } } } } });
 });
 (function timeline() {
   const p = D.split, tot = p.train.n + p.validation.n + p.test.n;
-  const seg = [['train', 'Train', '#ffb547'], ['validation', 'Val', '#a98bff'], ['test', 'Test', '#3ad1c6']];
+  const seg = [['train', 'Train', '#14110f'], ['validation', 'Val', '#716c66'], ['test', 'Test', '#1d2bd8']];
   $('#timeline').innerHTML = seg.map(([k, l, c]) => `<div style="width:${p[k].n / tot * 100}%;background:${c}">${l} ${Math.round(p[k].n / tot * 100)}%</div>`).join('');
   $('#tlLegend').innerHTML = seg.map(([k, l]) => `<span>${l}: ${p[k].start} → ${p[k].end} · ${comma(p[k].n)} steps</span>`).join('');
 })();
@@ -448,13 +447,13 @@ const P1_INFO = {
   historical_average: ['Baseline', 'The sensor\'s average speed for this weekday and time slot, learned from training data.'],
   random_forest_32: ['Tree ensemble', '100 trees on 32 causal features, with an ablation over feature groups.'],
   xgboost_32: ['Gradient boosting', 'XGBoost trained on the same 32 features with an MAE objective and early stopping.'],
-  xgboost_ha: ['Gradient boosting + prior', 'XGBoost with 4 extra historical-average features: what is normal right now, and how far off are we?'],
+  xgboost_ha: ['Boosting + prior', 'XGBoost with 4 extra historical-average features: what is normal right now, and how far off are we?'],
 };
 $('#p1Cards').innerHTML = Object.keys(P1_INFO).map(m => {
   const v = M('all', m, '60min').mae, best = m === 'xgboost_ha';
-  return `<div class="card model reveal ${best ? 'best' : ''}">${best ? '<span class="badge gold">Phase 1 best</span>' : ''}
-    <div class="tagline" style="color:${COL[m]}">${P1_INFO[m][0]}</div><h4>${NAME[m]}</h4><p>${P1_INFO[m][1]}</p>
-    <div class="m"><b style="color:${best ? '#ffb547' : '#fff'}">${fmt(v)}</b><span>mph MAE @ 60 min</span></div></div>`;
+  return `<div class="model">
+    <div class="tagline" style="color:${phaseOf(m) === 'p1' ? '#c2410c' : '#716c66'}">${P1_INFO[m][0]}${best ? '<span class="badge gold">Best in Phase 1</span>' : ''}</div><h4>${NAME[m]}</h4><p>${P1_INFO[m][1]}</p>
+    <div class="m"><b style="color:${best ? '#c2410c' : '#14110f'}">${fmt(v)}</b><span>mph MAE at 60 min</span></div></div>`;
 }).join('');
 
 function hzLines(models, per, dashedFn) {
@@ -471,15 +470,15 @@ lazy('chP1', el => new Chart(el, { type: 'line', data: { labels: HZL, datasets: 
 bindSeg('#p1PerSeg', d => { p1Per = d.p; const c = charts.chP1; if (!c) return; c.data.datasets = hzLines(Object.keys(P1_INFO), p1Per); c.update(); });
 
 let impKey = 'xgb_ha';
-const impData = k => { const a = D.p1.xgb_importance_60[k]; return { labels: a.map(x => x[0]), datasets: [{ data: a.map(x => x[1] * 100), backgroundColor: a.map(x => /ha_|anomaly/.test(x[0]) ? '#ffb547' : '#5d6b80'), borderRadius: 5, barThickness: 14 }] }; };
+const impData = k => { const a = D.p1.xgb_importance_60[k]; return { labels: a.map(x => x[0]), datasets: [{ data: a.map(x => x[1] * 100), backgroundColor: a.map(x => /ha_|anomaly/.test(x[0]) ? '#c2410c' : '#bdb7ae'), borderRadius: 5, barThickness: 14 }] }; };
 lazy('chImp', el => new Chart(el, { type: 'bar', data: impData(impKey),
   options: { indexAxis: 'y', plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.parsed.x.toFixed(1)}% of total gain` } } },
-    scales: { x: { title: { display: true, text: '% of total gain (orange = historical-average features)', color: '#7b8797' } }, y: { grid: { display: false }, ticks: { font: { family: 'JetBrains Mono', size: 11 } } } } } }));
+    scales: { x: { title: { display: true, text: '% of total gain (orange = historical-average features)', color: '#716c66' } }, y: { grid: { display: false }, ticks: { font: { size: 12 } } } } } }));
 bindSeg('#impSeg', d => { impKey = d.k; const c = charts.chImp; if (!c) return; c.data = impData(impKey); c.update(); });
 
 lazy('chAbl', el => {
   const lab = { A: 'A · lags only', B: 'B · + time of day / week', C: 'C · + rolling stats', D: 'D · all 32 features' };
-  const cols = { A: '#5d6b80', B: '#ff8a5c', C: '#ffb547', D: '#ffd98a' };
+  const cols = { A: '#bdb7ae', B: '#e8935c', C: '#c2410c', D: '#7a2a08' };
   return new Chart(el, { type: 'bar', data: { labels: HZL, datasets: 'ABCD'.split('').map(k => ({ label: lab[k], data: D.p1.rf_ablation[k], backgroundColor: cols[k], borderRadius: 4 })) },
     options: { plugins: { tooltip: hzTip }, scales: { y: { ...mph, min: 2 }, x: { grid: { display: false } } } } });
 });
@@ -492,9 +491,9 @@ const P2_INFO = [
 ];
 $('#p2Cards').innerHTML = P2_INFO.map(([m, t, d]) => {
   const v = M('all', m, '60min'), c = D.metrics.cost[m], best = m === 'dcrnn';
-  return `<div class="card model reveal ${best ? 'best2' : ''}">${best ? '<span class="badge teal">Phase 2 best</span>' : ''}
-    <div class="tagline" style="color:${COL[m]}">${t}</div><h4>${NAME[m]}</h4><p>${d}</p>
-    <div class="m"><b style="color:${best ? '#3ad1c6' : '#fff'}">${fmt(v.mae)}</b><span>± ${fmt(v.sd, 3)} mph MAE @ 60 min · ${comma(c.params)} params · ${c.seeds} seeds</span></div></div>`;
+  return `<div class="model">
+    <div class="tagline" style="color:#1d2bd8">${t}${best ? '<span class="badge teal">Best in Phase 2</span>' : ''}</div><h4>${NAME[m]}</h4><p>${d}</p>
+    <div class="m"><b style="color:${best ? '#1d2bd8' : '#14110f'}">${fmt(v.mae)}</b><span>± ${fmt(v.sd, 3)} mph MAE at 60 min, ${comma(c.params)} parameters, ${c.seeds} seeds</span></div></div>`;
 }).join('');
 
 let p2Per = 'all';
@@ -509,7 +508,7 @@ lazy('chCtrl', el => {
   const xha = M('all', 'xgboost_ha', '60min').mae;
   return new Chart(el, { type: 'bar', data: { labels: lab, datasets: [
     { label: '60-min MAE', data: ms.map(m => M('all', m, '60min').mae), backgroundColor: ms.map(m => COL[m]), borderRadius: 6, barThickness: 34 },
-    { type: 'line', label: `XGBoost + HA (${fmt(xha)})`, data: ms.map(() => xha), borderColor: '#ffb547', borderDash: [6, 5], pointRadius: 0, borderWidth: 2 },
+    { type: 'line', label: `XGBoost + HA (${fmt(xha)})`, data: ms.map(() => xha), borderColor: COL.xgboost_ha, borderDash: [6, 5], pointRadius: 0, borderWidth: 2 },
   ] }, options: { plugins: { tooltip: hzTip }, scales: { y: { ...mph, min: 3.4, max: 4.6 }, x: { grid: { display: false }, ticks: { font: { size: 11 } } } } } });
 });
 
@@ -518,7 +517,7 @@ lazy('chOnset', el => {
   return new Chart(el, { type: 'bar', data: { labels: rows.map(r => NAME[r[0]] || r[0]),
     datasets: [{ label: 'Onset recall @ 60 min', data: rows.map(r => r[1]), backgroundColor: rows.map(r => COL[r[0]] || '#888'), borderRadius: 5, barThickness: 16 }] },
     options: { indexAxis: 'y', plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` caught ${c.parsed.x.toFixed(1)}% of onsets · precision ${rows[c.dataIndex][2]}%` } } },
-      scales: { x: { max: 50, title: { display: true, text: '% of jam onsets predicted 60 min ahead', color: '#7b8797' } }, y: { grid: { display: false } } } } });
+      scales: { x: { max: 50, title: { display: true, text: '% of jam onsets predicted 60 min ahead', color: '#716c66' } }, y: { grid: { display: false } } } } });
 });
 
 (function hyps() {
@@ -550,7 +549,7 @@ function caseData(h) {
   const off = parseInt(h, 10), c = D.case;
   const ms = ['persistence', 'random_forest_32', 'xgboost_ha', 'gru_local', 'gat', 'dcrnn'];
   return { labels: c.t.map(t => shiftT(t, off)), datasets: [
-    { label: 'Actual speed', data: c['y' + h], borderColor: '#ffffff', borderWidth: 3, pointRadius: 0, tension: .2, order: 0 },
+    { label: 'Actual speed', data: c['y' + h], borderColor: '#14110f', borderWidth: 2.6, pointRadius: 0, tension: .2, order: 0 },
     ...ms.map(m => ({ label: NAME[m], data: c[`${m}_${h}`], borderColor: COL[m], borderWidth: m === 'dcrnn' || m === 'xgboost_ha' ? 2.4 : 1.6,
       pointRadius: 0, tension: .2, borderDash: phaseOf(m) === 'p2' ? [] : [5, 4], hidden: !['persistence', 'xgboost_ha', 'dcrnn'].includes(m) })),
   ] };
@@ -558,7 +557,7 @@ function caseData(h) {
 $('#caseSub').textContent = `Actual speed vs forecasts made 15 or 60 minutes earlier, ${D.case.date} (Monday). Dashed = Phase 1 / baseline, solid = Phase 2.`;
 lazy('chCase', el => new Chart(el, { type: 'line', data: caseData(caseH),
   options: { interaction: { mode: 'index', intersect: false }, plugins: { tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.parsed.y == null ? '–' : c.parsed.y.toFixed(1)} mph` } } },
-    scales: { y: { title: { display: true, text: 'mph', color: '#7b8797' } }, x: { ticks: { maxTicksLimit: 12 } } } } }));
+    scales: { y: { title: { display: true, text: 'mph', color: '#716c66' } }, x: { ticks: { maxTicksLimit: 12 } } } } }));
 bindSeg('#caseHz', d => { caseH = d.h; const c = charts.chCase; if (!c) return; const hid = c.data.datasets.map((_, i) => !c.isDatasetVisible(i)); c.data = caseData(caseH); c.data.datasets.forEach((ds, i) => { ds.hidden = hid[i]; }); c.update(); });
 
 /* --- leaderboard --- */
@@ -572,10 +571,10 @@ function leaderboard() {
   const cols = [['m', 'Model'], ['mae', 'MAE'], ['rmse', 'RMSE'], ['mape', 'MAPE %'], ['gain', 'vs persistence'], ['params', 'Params'], ['train', 'Train time']];
   $('#lb').innerHTML = `<thead><tr>${cols.map(([k, l]) => `<th data-k="${k}" class="${LB.key === k ? 'sorted' : ''}">${l}${LB.key === k ? (LB.asc ? ' ↑' : ' ↓') : ''}</th>`).join('')}</tr></thead>
   <tbody>${rows.map(r => `<tr>
-    <td><span class="nm" style="border-left:3px solid ${COL[r.m]};padding-left:9px">${NAME[r.m]}</span><span class="ph ${r.ph}">${PHL[r.ph]}</span></td>
-    <td class="${r.mae === best ? 'best' : ''}"><span class="cellbar" style="width:${(r.mae / maxMae * 60).toFixed(0)}px;background:${COL[r.m]}"></span>${fmt(r.mae, 3)}${r.sd ? `<span style="color:#7b8797"> ±${fmt(r.sd, 3)}</span>` : ''}</td>
+    <td><span class="cellbar" style="width:9px;height:9px;border-radius:50%;background:${COL[r.m]}"></span><span class="nm">${NAME[r.m]}</span><span class="ph ${r.ph}">${PHL[r.ph]}</span></td>
+    <td class="${r.mae === best ? 'best' : ''}"><span class="cellbar" style="width:${(r.mae / maxMae * 60).toFixed(0)}px;background:${COL[r.m]}"></span>${fmt(r.mae, 3)}${r.sd ? `<span style="color:#716c66"> ±${fmt(r.sd, 3)}</span>` : ''}</td>
     <td>${fmt(r.rmse, 3)}</td><td>${fmt(r.mape, 1)}</td>
-    <td style="color:${r.gain > 0 ? '#4fd18b' : r.gain < 0 ? '#ff5a4e' : '#7b8797'}">${r.m === 'persistence' ? '–' : (r.gain > 0 ? '−' : '+') + fmt(Math.abs(r.gain), 1) + '%'}</td>
+    <td style="color:${r.gain > 0 ? '#137a3e' : r.gain < 0 ? '#b42318' : '#716c66'}">${r.m === 'persistence' ? '–' : (r.gain > 0 ? '−' : '+') + fmt(Math.abs(r.gain), 1) + '%'}</td>
     <td>${r.params ? comma(r.params) : '–'}</td><td>${r.train ? Math.round(r.train / 60) + ' min' : '–'}</td></tr>`).join('')}</tbody>`;
   $$('#lb th').forEach(th => th.onclick = () => { const k = th.dataset.k; if (LB.key === k) LB.asc = !LB.asc; else { LB.key = k; LB.asc = k !== 'gain'; } leaderboard(); });
 }
@@ -593,8 +592,8 @@ lazy('chRegion', el => {
 /* --- signal --- */
 (function signal() {
   const P = D.signal.policies;
-  const order = [['fixed_pretimed', 'Fixed timing', '#ff5a4e'], ['reactive_actuated', 'Reactive (current speed)', '#7b8797'], ['forecast_gru_local', 'Forecast · GRU', COL.gru_local],
-    ['forecast_gat', 'Forecast · GAT', COL.gat], ['forecast_xgboost_ha', 'Forecast · XGBoost + HA', COL.xgboost_ha], ['forecast_dcrnn', 'Forecast · DCRNN', COL.dcrnn], ['forecast_perfect', 'Perfect foresight (oracle)', '#ffffff']];
+  const order = [['fixed_pretimed', 'Fixed timing', '#b42318'], ['reactive_actuated', 'Reactive (current speed)', '#8a847c'], ['forecast_gru_local', 'Forecast · GRU', COL.gru_local],
+    ['forecast_gat', 'Forecast · GAT', COL.gat], ['forecast_xgboost_ha', 'Forecast · XGBoost + HA', COL.xgboost_ha], ['forecast_dcrnn', 'Forecast · DCRNN', COL.dcrnn], ['forecast_perfect', 'Perfect foresight (oracle)', '#14110f']];
   const lmax = Math.log10(P.fixed_pretimed.mean_delay_s * 1.05);
   $('#policies').innerHTML = order.map(([k, l, c]) => { const v = P[k].mean_delay_s; return `<div class="policy"><span>${l}</span><div><div class="bar" style="width:${(Math.log10(v) / lmax * 100).toFixed(1)}%;background:${c}"></div></div><em>${comma(v.toFixed(1))} s</em></div>`; }).join('')
     + `<p style="font-size:12.5px;margin-top:12px">Spillback rate: fixed timing ${fmt(P.fixed_pretimed.spillback_rate_pct, 1)}% of cycles vs 0% for every adaptive policy.</p>`;
@@ -602,9 +601,7 @@ lazy('chRegion', el => {
   $('#sigDisc').innerHTML = '<b>Caveat.</b> ' + D.signal.meta.disclaimer;
 })();
 
-/* --- reveal + nav --- */
-const rev = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); rev.unobserve(e.target); } }), { threshold: 0.08 });
-$$('.reveal').forEach(el => rev.observe(el));
+/* --- nav --- */
 const links = $$('#navLinks a');
 const secs = links.map(a => $(a.getAttribute('href')));
 addEventListener('scroll', () => {
