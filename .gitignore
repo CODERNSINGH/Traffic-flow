@@ -1,0 +1,27 @@
+.venv/
+.DS_Store
+__pycache__/
+.ipynb_checkpoints/
+.mplconfig/
+.cache/
+.runtime/
+data/raw/*.h5
+DCRNN/*.h5
+data/raw/*.pkl
+data/raw/*.download
+data/processed/
+models/person_d/*.joblib
+reports/paper/qa/
+
+.phase1-venv/
+.phase2-venv/
+.phase2-cache/
+team_work_explained/
+
+Old Chat/
+
+# co-authored papers/slides and internal team coordination docs (kept locally, not published)
+reports/paper/
+reports/paper_phase2/
+reports/combined_traffic_flow_paper_phase1_2_report.pdf
+reports/phase2/handover_to_team.md
