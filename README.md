@@ -8,6 +8,8 @@ Forecasting speed **5, 15, 30 and 60 minutes ahead** at all 207 loop detectors o
 
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776ab) ![PyTorch](https://img.shields.io/badge/PyTorch-MPS%20%7C%20CUDA-ee4c2c) ![XGBoost](https://img.shields.io/badge/XGBoost-hist-1d2bd8) ![Unit tests](https://img.shields.io/badge/unit%20tests-189-137a3e)
 
+**Live site:** [codernsingh.github.io/Traffic-flow](https://codernsingh.github.io/Traffic-flow/) · **Video walkthrough:** [youtu.be/D0b2-9eVAi8](https://youtu.be/D0b2-9eVAi8)
+
 <p align="center">
   <img src="docs/images/map-traffic.png" alt="Interactive map: evening-rush congestion heatmap over the 207 METR-LA sensors" width="100%">
 </p>
@@ -29,6 +31,12 @@ Forecasting speed **5, 15, 30 and 60 minutes ahead** at all 207 loop detectors o
 
 <p align="center">
   <img src="figures/phase2/fig_horizon_mae.png" alt="Test MAE by horizon for Phase 1 and Phase 2 models" width="70%">
+</p>
+
+## Video walkthrough
+
+<p align="center">
+  <a href="https://youtu.be/D0b2-9eVAi8"><img src="https://img.youtube.com/vi/D0b2-9eVAi8/hqdefault.jpg" alt="Project walkthrough video on YouTube" width="60%"></a>
 </p>
 
 ---
@@ -307,7 +315,7 @@ Each model's real test forecasts drove a queue simulator of one signalised appro
   - *Compare*: which of two models wins at each sensor;
   - *Gaps*: where the sensor outages are.
 - **Extras:** optional 3D columns and road-graph overlay. Clicking a sensor shows its daily profile and each model's error.
-- **Rest of the page:** Phase 1 and Phase 2 results, hypotheses, the case study, a sortable leaderboard and the signal simulation.
+- **Rest of the page:** the project video, a 207-sensor × 24-hour speed grid, Phase 1 and Phase 2 results, a sensor-by-sensor DCRNN vs XGBoost scatter, graph gain against connectivity, hypotheses, the case study, a sortable leaderboard, congestion precision vs recall and the signal simulation.
 
 <table>
 <tr>
@@ -325,7 +333,7 @@ cd demo && python -m http.server 8000     # open http://localhost:8000
 python demo/build_site.py                 # regenerate demo/assets/site-data.js from data/metadata
 ```
 
-To deploy on Vercel, import the repository, set Root Directory to `demo`, choose Framework Preset "Other" and leave the build command empty.
+The site is deployed to GitHub Pages by [.github/workflows/pages.yml](.github/workflows/pages.yml) on every push to `main` that touches `demo/`.
 
 ---
 

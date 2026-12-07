@@ -224,6 +224,7 @@ function initMap() {
     });
     mapReady = true;
     paint();
+    if (S.sel >= 0) select(S.sel);
   });
 }
 
@@ -390,6 +391,56 @@ const playObs = new IntersectionObserver(es => {
 }, { threshold: 0.45 });
 playObs.observe($('#map'));
 legend(); stats();
+
+/* ================= VIDEO ================= */
+$('#videoBtn').onclick = () => {
+  $('#videoBox').innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/D0b2-9eVAi8?autoplay=1&rel=0" title="Project walkthrough video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>';
+};
+function goSensor(i) {
+  if (S.mode !== 'live' && S.mode !== 'error') { pressSeg($('#modeSeg'), $('#modeSeg [data-mode=error]')); setMode('error'); }
+  $('#map-sec').scrollIntoView({ behavior: 'smooth' });
+  select(i);
+}
+
+/* ================= DAY GRID ================= */
+(function dayGrid() {
+  const box = $('#dayGrid'), cv = $('#dayCanvas'), tip = $('#dayTip');
+  const dip = i => Math.min(...D.hs[i].slice(15, 20)) / FF[i];
+  const order = D.ids.map((_, i) => i).sort((a, b) => dip(a) - dip(b));
+  $('.grid-legend i').style.background = gradCss(SPEED_STOPS, 22, 66);
+  const Mg = { l: 92, r: 6, t: 4, b: 24 };
+  let geo = null;
+  function draw() {
+    const W = box.clientWidth, H = box.clientHeight, dpr = devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const cw = (W - Mg.l - Mg.r) / 24, rh = (H - Mg.t - Mg.b) / N;
+    geo = { cw, rh };
+    order.forEach((i, r) => { for (let h = 0; h < 24; h++) { c.fillStyle = speedCol(D.hs[i][h]); c.fillRect(Mg.l + h * cw, Mg.t + r * rh, Math.ceil(cw) + .5, Math.ceil(rh) + .5); } });
+    c.fillStyle = '#716c66'; c.font = '12px Inter, system-ui, sans-serif';
+    c.textAlign = 'center';
+    const step = W < 560 ? 6 : 3;
+    for (let h = 0; h < 24; h += step) c.fillText(String(h).padStart(2, '0') + ':00', Mg.l + (h + .5) * cw, H - 7);
+    c.textAlign = 'right';
+    c.fillText('Deepest', Mg.l - 8, Mg.t + 12); c.fillText('evening dip', Mg.l - 8, Mg.t + 27);
+    c.fillText('Mildest', Mg.l - 8, H - Mg.b - 6);
+  }
+  const at = e => {
+    const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+    if (!geo) return null;
+    const h = Math.floor((x - Mg.l) / geo.cw), r = Math.floor((y - Mg.t) / geo.rh);
+    if (h < 0 || h > 23 || r < 0 || r >= N) return null;
+    return { i: order[r], h, x, y };
+  };
+  cv.addEventListener('mousemove', e => {
+    const p = at(e); if (!p) { tip.hidden = true; return; }
+    tip.hidden = false; tip.style.left = p.x + 'px'; tip.style.top = p.y + 'px';
+    tip.textContent = `Sensor ${D.ids[p.i]} · ${String(p.h).padStart(2, '0')}:00 · ${fmt(D.hs[p.i][p.h], 1)} mph`;
+  });
+  cv.addEventListener('mouseleave', () => { tip.hidden = true; });
+  cv.addEventListener('click', e => { const p = at(e); if (p) goSensor(p.i); });
+  const dayRO = new ResizeObserver(draw); dayRO.observe(box);
+})();
 
 /* ================= CHARTS ================= */
 if (!window.Chart) return;
@@ -600,6 +651,61 @@ lazy('chRegion', el => {
   $('#sigRuns').textContent = comma(D.signal.meta.runs);
   $('#sigDisc').innerHTML = '<b>Caveat.</b> ' + D.signal.meta.disclaimer;
 })();
+
+/* --- sensor scatter: DCRNN vs XGBoost + HA --- */
+let scatH = '60min';
+function scatCfg(h) {
+  const a = D.sensorMae.all.xgboost_ha[h], b = D.sensorMae.all.dcrnn[h];
+  const pts = a.map((x, i) => ({ x, y: b[i], i })).filter(p => p.x != null && p.y != null);
+  const better = pts.filter(p => p.y < p.x), worse = pts.filter(p => p.y >= p.x);
+  const lo = Math.floor(Math.min(...pts.map(p => Math.min(p.x, p.y)))), hi = Math.ceil(Math.max(...pts.map(p => Math.max(p.x, p.y))));
+  return {
+    data: { datasets: [
+      { label: `DCRNN better (${better.length} sensors)`, data: better, backgroundColor: 'rgba(29,43,216,.65)', pointRadius: 3.5, pointHoverRadius: 6 },
+      { label: `XGBoost + HA better (${worse.length})`, data: worse, backgroundColor: 'rgba(194,65,12,.65)', pointRadius: 3.5, pointHoverRadius: 6 },
+      { type: 'line', label: 'Equal error', data: [{ x: lo, y: lo }, { x: hi, y: hi }], borderColor: '#9a948c', borderDash: [5, 4], pointRadius: 0, borderWidth: 1.2 },
+    ] },
+    scales: { x: { type: 'linear', min: lo, max: hi, title: { display: true, text: 'XGBoost + HA MAE (mph)', color: '#716c66' } },
+      y: { min: lo, max: hi, title: { display: true, text: 'DCRNN MAE (mph)', color: '#716c66' } } },
+  };
+}
+lazy('chScatter', el => { const c = scatCfg(scatH); return new Chart(el, { type: 'scatter', data: c.data,
+  options: { scales: c.scales,
+    plugins: { tooltip: { filter: t => t.raw.i != null, callbacks: { label: t => ` Sensor ${D.ids[t.raw.i]}: XGBoost + HA ${t.raw.x.toFixed(2)}, DCRNN ${t.raw.y.toFixed(2)} mph` } } },
+    onClick: (e, els) => { const el0 = els[0]; if (!el0) return; const p = charts.chScatter.data.datasets[el0.datasetIndex].data[el0.index]; if (p.i != null) goSensor(p.i); } } }); });
+bindSeg('#scatHz', d => { scatH = d.h; const ch = charts.chScatter; if (!ch) return; const c = scatCfg(scatH); ch.data = c.data; ch.options.scales = c.scales; ch.update(); });
+
+/* --- graph gain vs connectivity --- */
+lazy('chDeg', el => {
+  const gi = D.sensorMae.all.gat_identity['60min'], g = D.sensorMae.all.gat['60min'];
+  const pts = D.deg.map((d, i) => ({ x: d + ((i * 7919) % 100) / 250 - .2, y: gi[i] != null && g[i] != null ? gi[i] - g[i] : null, i, d })).filter(p => p.y != null);
+  const maxD = Math.max(...D.deg);
+  const edges = [0, 5, 10, 15, 20, maxD + 1];
+  const bins = edges.slice(0, -1).map((a, k) => { const sel = pts.filter(p => p.d >= a && p.d < edges[k + 1]); return sel.length ? { x: sel.reduce((s, p) => s + p.d, 0) / sel.length, y: sel.reduce((s, p) => s + p.y, 0) / sel.length, n: sel.length } : null; }).filter(Boolean);
+  return new Chart(el, { type: 'scatter', data: { datasets: [
+    { label: 'Sensor', data: pts, backgroundColor: 'rgba(91,108,240,.45)', pointRadius: 3, pointHoverRadius: 6 },
+    { type: 'line', label: 'Average by degree band', data: bins, borderColor: '#14110f', backgroundColor: '#14110f', borderWidth: 2, pointRadius: 4, tension: 0 },
+  ] }, options: {
+    scales: { x: { type: 'linear', title: { display: true, text: 'Road links at the sensor (in + out)', color: '#716c66' } },
+      y: { title: { display: true, text: 'MAE removed by the real graph (mph)', color: '#716c66' } } },
+    plugins: { tooltip: { callbacks: { label: t => t.raw.i != null ? ` Sensor ${D.ids[t.raw.i]}: ${t.raw.d} links, gain ${t.raw.y.toFixed(2)} mph` : ` Average gain ${t.raw.y.toFixed(2)} mph over ${t.raw.n} sensors` } } },
+    onClick: (e, els) => { const el0 = els[0]; if (!el0 || el0.datasetIndex !== 0) return; goSensor(pts[el0.index].i); } } });
+});
+$('#degSub').textContent += '. Spearman ρ = 0.28 across the 207 sensors.';
+
+/* --- precision vs recall --- */
+const pointLabels = { id: 'pointLabels', afterDatasetsDraw(ch) {
+  const c = ch.ctx; c.save(); c.font = '12px Inter, system-ui, sans-serif'; c.fillStyle = '#45413d'; c.textBaseline = 'middle';
+  ch.data.datasets.forEach((ds, k) => { const meta = ch.getDatasetMeta(k); meta.data.forEach((pt, j) => { const lab = ds.data[j].lab; if (lab) c.fillText(lab, pt.x + 8, pt.y); }); });
+  c.restore(); } };
+let prH = '60min';
+const PR_LABEL = ['persistence', 'historical_average', 'random_forest_32', 'xgboost_ha', 'gru_local', 'gat', 'dcrnn'];
+const prData = h => ({ datasets: [{ label: 'Model', data: MODELS.filter(m => D.events[m] && D.events[m][h]).map(m => ({ x: D.events[m][h].rec, y: D.events[m][h].prec, m, lab: PR_LABEL.includes(m) ? NAME[m] : '' })),
+  backgroundColor: MODELS.filter(m => D.events[m] && D.events[m][h]).map(m => COL[m]), pointRadius: 7, pointHoverRadius: 9, borderColor: '#fff', borderWidth: 1.5 }] });
+lazy('chPR', el => new Chart(el, { type: 'scatter', data: prData(prH), plugins: [pointLabels],
+  options: { layout: { padding: { right: 120 } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: t => ` ${NAME[t.raw.m]}: recall ${t.raw.x}%, precision ${t.raw.y}%` } } },
+    scales: { x: { title: { display: true, text: 'Recall: share of congested readings flagged (%)', color: '#716c66' } }, y: { title: { display: true, text: 'Precision: share of flags that were right (%)', color: '#716c66' } } } } }));
+bindSeg('#prHz', d => { prH = d.h; const c = charts.chPR; if (!c) return; c.data = prData(prH); c.update(); });
 
 /* --- nav --- */
 const links = $$('#navLinks a');

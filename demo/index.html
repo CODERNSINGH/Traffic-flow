@@ -21,6 +21,7 @@
     <a class="brand" href="#top">LA Traffic Forecasting</a>
     <div class="nav-links" id="navLinks">
       <a href="#map-sec">Map</a>
+      <a href="#video">Video</a>
       <a href="#data">Data</a>
       <a href="#phase1">Phase 1: ML</a>
       <a href="#phase2">Phase 2: Deep learning</a>
@@ -116,6 +117,23 @@
   <p class="map-note">Sensor positions are the published METR-LA coordinates. Traffic mode shows each sensor's mean speed for each hour of the day, averaged over Mar 1 to Jun 27, 2012. Error mode shows mean absolute error on the test weeks, Jun 4 to Jun 27. Road-graph links are the DCRNN road-distance adjacency (1,515 directed links), drawn as straight lines. Basemap © OpenStreetMap contributors, © CARTO.</p>
 </section>
 
+<section class="s wrap" id="video">
+  <div class="video-grid">
+    <div class="video-box" id="videoBox">
+      <button class="video-thumb" id="videoBtn" aria-label="Play the project video">
+        <img src="https://i.ytimg.com/vi/D0b2-9eVAi8/hqdefault.jpg" alt="Project video thumbnail" loading="lazy">
+        <span class="video-play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+      </button>
+    </div>
+    <div class="video-text">
+      <div class="s-kick">Video</div>
+      <h2>Project walkthrough</h2>
+      <p>A recorded walkthrough of the project: the data, the Phase 1 and Phase 2 models, and what the results show.</p>
+      <p><a href="https://youtu.be/D0b2-9eVAi8" target="_blank" rel="noopener">Watch on YouTube</a></p>
+    </div>
+  </div>
+</section>
+
 <section class="s wrap" id="overview">
   <div class="s-head">
     <h2>Six steps from raw detectors to a signal-timing test</h2>
@@ -161,6 +179,12 @@
       <div class="chart short"><canvas id="chZero"></canvas></div>
       <p style="font-size:14px;margin-top:10px">575,302 readings (8.1%) are zero. They are masked out of every metric, as in the DCRNN benchmark, and the models get a missing-data flag instead. The <b>Gaps</b> view on the map shows where they are.</p>
     </div>
+  </div>
+  <div class="card" style="margin-top:20px">
+    <h3>A day across all 207 sensors</h3>
+    <div class="sub">Each row is one sensor, each column one hour of the day; colour is mean speed. Sensors are sorted by how deep their evening slowdown is. Click a row to find that sensor on the map.</div>
+    <div class="grid-fig" id="dayGrid"><canvas id="dayCanvas"></canvas><div class="grid-tip" id="dayTip" hidden></div></div>
+    <div class="grid-legend"><span>22 mph</span><i></i><span>66 mph</span></div>
   </div>
 </section>
 
@@ -251,6 +275,21 @@
     </div>
   </div>
 
+  <div class="grid g2" style="margin-top:20px">
+    <div class="card">
+      <div class="card-head">
+        <div><h3>Sensor by sensor, DCRNN against XGBoost + HA</h3><div class="sub" id="scatSub">Test MAE at each sensor. At 60 min, XGBoost + HA is narrowly better at most sensors, while DCRNN wins by more at the hardest, most congested ones. Below the diagonal = DCRNN better.</div></div>
+        <div class="seg" id="scatHz"><button data-h="15min" aria-pressed="false">15 min</button><button data-h="30min" aria-pressed="false">30 min</button><button data-h="60min" aria-pressed="true">60 min</button></div>
+      </div>
+      <div class="chart tall"><canvas id="chScatter"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Better-connected sensors gain more from the graph</h3>
+      <div class="sub" id="degSub">60-min error removed by GAT's real road graph (GAT identity minus GAT), against the sensor's number of road links</div>
+      <div class="chart tall"><canvas id="chDeg"></canvas></div>
+    </div>
+  </div>
+
   <div class="card" style="margin-top:20px">
     <div class="card-head">
       <div><h3>One Monday at sensor 717468</h3><div class="sub" id="caseSub">Actual speed against forecasts made earlier</div></div>
@@ -281,6 +320,13 @@
     <h3>Central corridors are the hardest to forecast</h3>
     <div class="sub">60-min test MAE by area of the network (number of sensors in brackets)</div>
     <div class="chart tall"><canvas id="chRegion"></canvas></div>
+  </div>
+  <div class="card" style="margin-top:20px">
+    <div class="card-head">
+      <div><h3>Spotting congestion: precision against recall</h3><div class="sub">Congested = speed below 0.6 × the sensor's training 85th-percentile speed. Up and to the right is better.</div></div>
+      <div class="seg" id="prHz"><button data-h="15min" aria-pressed="false">15 min</button><button data-h="30min" aria-pressed="false">30 min</button><button data-h="60min" aria-pressed="true">60 min</button></div>
+    </div>
+    <div class="chart tall"><canvas id="chPR"></canvas></div>
   </div>
 </section>
 
